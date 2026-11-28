@@ -54,7 +54,7 @@ def test_startup_loads_validated_catalog_and_estimate_factors() -> None:
 
 
 def test_health_respects_settings_override() -> None:
-    settings = Settings(_env_file=None, demo_mode=False, bedrock_model_id="test-model")
+    settings = Settings(_env_file=None, demo_mode=False, gemini_api_key="test-key")
     client = TestClient(create_app(settings))
 
     response = client.get("/api/health")

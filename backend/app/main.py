@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,6 +24,7 @@ from app.data.demo import SAMPLES_DIRECTORY, load_demo_fixtures
 from app.data.loader import load_startup_data
 from app.schemas.errors import ErrorDetail, ErrorEnvelope
 from app.services.history import HistoryStore
+from app.services.vision import build_vision_providers
 
 logger = logging.getLogger("wastevisor")
 
@@ -39,7 +41,12 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         if not database_url:
             database_url = f"sqlite:///{Path(settings.db_path).as_posix()}"
         application.state.history_store = HistoryStore(database_url)
-        yield
+        async with httpx.AsyncClient(timeout=settings.vision_timeout_seconds) as vision_http_client:
+            application.state.vision_providers = build_vision_providers(
+                settings,
+                vision_http_client,
+            )
+            yield
 
     application = FastAPI(
         title="WasteVisor API",

@@ -25,7 +25,7 @@ def client(tmp_path) -> Iterator[TestClient]:
 
 
 def test_identify_returns_structured_confirmation_fallback(client, monkeypatch) -> None:
-    def fallback(*_args, **_kwargs):
+    async def fallback(*_args, **_kwargs):
         return Identification(
             item="unknown",
             material=[],

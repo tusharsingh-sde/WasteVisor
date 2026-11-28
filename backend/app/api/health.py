@@ -14,6 +14,6 @@ def health_check(request: Request) -> HealthResponse:
     return HealthResponse(
         status="ok",
         demo_mode=settings.demo_mode,
-        model_available=bool(settings.bedrock_model_id),
+        model_available=settings.has_vision_provider,
         storage="sqlite",
     )

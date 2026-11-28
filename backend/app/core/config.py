@@ -16,8 +16,11 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "WasteVisor"
-    aws_region: str = "us-east-1"
-    bedrock_model_id: str = ""
+    gemini_api_key: str = ""
+    gemini_model_id: str = "gemini-2.5-flash"
+    groq_api_key: str = ""
+    groq_model_id: str = "meta-llama/llama-4-scout-17b-16e-instruct"
+    vision_timeout_seconds: float = Field(default=15.0, gt=0)
     demo_mode: bool = True
     database_url: str = ""
     db_path: str = "./wastevisor.db"
@@ -25,6 +28,13 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
     )
     max_upload_size_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
+
+    @property
+    def has_vision_provider(self) -> bool:
+        """Report whether at least one vision provider is configured."""
+        has_gemini = bool(self.gemini_api_key.strip() and self.gemini_model_id.strip())
+        has_groq = bool(self.groq_api_key.strip() and self.groq_model_id.strip())
+        return has_gemini or has_groq
 
     @field_validator("cors_origins", mode="before")
     @classmethod
