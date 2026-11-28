@@ -171,3 +171,9 @@ export interface GuideResponse {
   maps_query: string | null;
   safety_warning: string | null;
 }
+
+export interface ClaimSessionResponse {
+  claimed_count: number;
+  user_id: string;
+  session_id: string;
+}

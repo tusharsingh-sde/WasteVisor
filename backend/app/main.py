@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.auth import router as auth_router
 from app.api.demo import router as demo_router
 from app.api.guide import router as guide_router
 from app.api.health import router as health_router
@@ -79,6 +80,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     async def http_error_handler(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
         code = {
             400: "bad_request",
+            401: "unauthorized",
             404: "not_found",
             413: "payload_too_large",
             422: "validation_error",
@@ -120,6 +122,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     application.include_router(guide_router, prefix="/api")
     application.include_router(items_router, prefix="/api")
     application.include_router(tracking_router, prefix="/api")
+    application.include_router(auth_router, prefix="/api")
     return application
 
 

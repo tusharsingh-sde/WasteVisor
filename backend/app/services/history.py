@@ -2,10 +2,21 @@
 
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
-from sqlalchemy import Float, Index, String, create_engine, func, inspect, select, text
+from sqlalchemy import (
+    CursorResult,
+    Float,
+    Index,
+    String,
+    create_engine,
+    func,
+    inspect,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -38,15 +49,17 @@ class Base(DeclarativeBase):
 
 
 class CompletedActionRecord(Base):
-    """Persisted user-completed action scoped to an anonymous session."""
+    """Persisted user-completed action scoped to an anonymous session or user account."""
 
     __tablename__ = "completed_actions"
     __table_args__ = (
         Index("ix_completed_actions_session_completed", "session_id", "completed_at"),
+        Index("ix_completed_actions_user_completed", "user_id", "completed_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     session_id: Mapped[str] = mapped_column(String(64), index=True, default=DEFAULT_SESSION_ID)
+    user_id: Mapped[str | None] = mapped_column(String(64), index=True, nullable=True, default=None)
     item: Mapped[str] = mapped_column(String(100), index=True)
     condition: Mapped[str] = mapped_column(String(20))
     action_type: Mapped[str] = mapped_column(String(50))
@@ -79,16 +92,16 @@ class HistoryStore:
         self.engine = create_engine(normalized_url, **engine_kwargs)
         self.session_factory = sessionmaker(self.engine, expire_on_commit=False)
         Base.metadata.create_all(self.engine)
-        self._ensure_session_id_column()
+        self._ensure_columns()
 
-    def _ensure_session_id_column(self) -> None:
-        """Upgrade pre-Milestone-3 tables in place by adding session_id if missing."""
+    def _ensure_columns(self) -> None:
+        """Upgrade tables in place by adding session_id or user_id if missing."""
         inspector = inspect(self.engine)
         if not inspector.has_table("completed_actions"):
             return
         columns = {column["name"] for column in inspector.get_columns("completed_actions")}
-        if "session_id" not in columns:
-            with self.engine.begin() as connection:
+        with self.engine.begin() as connection:
+            if "session_id" not in columns:
                 connection.execute(
                     text(
                         "ALTER TABLE completed_actions "
@@ -107,6 +120,34 @@ class HistoryStore:
                         "ON completed_actions (session_id, completed_at)"
                     )
                 )
+            if "user_id" not in columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE completed_actions "
+                        "ADD COLUMN user_id VARCHAR(64)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_completed_actions_user_id "
+                        "ON completed_actions (user_id)"
+                    )
+                )
+                connection.execute(
+                    text(
+                        "CREATE INDEX IF NOT EXISTS ix_completed_actions_user_completed "
+                        "ON completed_actions (user_id, completed_at)"
+                    )
+                )
+
+    @staticmethod
+    def _scope_criteria(session_id: str, user_id: str | None = None) -> Any:
+        """Resolve query filter: signed-in users see user_id; guests see unclaimed actions."""
+        if user_id:
+            return CompletedActionRecord.user_id == user_id
+        return (CompletedActionRecord.session_id == session_id) & (
+            CompletedActionRecord.user_id.is_(None)
+        )
 
     def complete(
         self,
@@ -119,8 +160,9 @@ class HistoryStore:
         factors: ImpactFactorTable,
         hazard_flags: list[str] | None = None,
         session_id: str = DEFAULT_SESSION_ID,
+        user_id: str | None = None,
     ) -> CompleteActionResponse:
-        """Persist an eligible action for the given session and return updated totals."""
+        """Persist an eligible action for the given session/user and return updated totals."""
         eligible_rules, _ = resolve_action_rules(item, condition, knowledge, hazard_flags)
         if action_type not in {rule.action for rule in eligible_rules}:
             raise ValueError("The selected action is not eligible for this item and condition.")
@@ -132,6 +174,7 @@ class HistoryStore:
         record = CompletedActionRecord(
             id=str(uuid4()),
             session_id=session_id,
+            user_id=user_id,
             item=item,
             condition=condition.value,
             action_type=action_type.value,
@@ -147,7 +190,7 @@ class HistoryStore:
             history_entry = self._to_history_entry(record)
         return CompleteActionResponse(
             history_entry=history_entry,
-            totals=self.get_totals(session_id=session_id),
+            totals=self.get_totals(session_id=session_id, user_id=user_id),
         )
 
     def list_history(
@@ -155,20 +198,22 @@ class HistoryStore:
         limit: int,
         offset: int,
         session_id: str = DEFAULT_SESSION_ID,
+        user_id: str | None = None,
     ) -> HistoryResponse:
-        """Return latest completed actions for one session in bounded pages."""
+        """Return latest completed actions for one session or user in bounded pages."""
+        criteria = self._scope_criteria(session_id, user_id)
         with self.session_factory() as session:
             total = (
                 session.scalar(
                     select(func.count())
                     .select_from(CompletedActionRecord)
-                    .where(CompletedActionRecord.session_id == session_id)
+                    .where(criteria)
                 )
                 or 0
             )
             records = session.scalars(
                 select(CompletedActionRecord)
-                .where(CompletedActionRecord.session_id == session_id)
+                .where(criteria)
                 .order_by(CompletedActionRecord.completed_at.desc())
                 .limit(limit)
                 .offset(offset)
@@ -184,13 +229,15 @@ class HistoryStore:
         self,
         action_id: str,
         session_id: str = DEFAULT_SESSION_ID,
+        user_id: str | None = None,
     ) -> bool:
-        """Delete one completed action if it belongs to the given session."""
+        """Delete one completed action if it belongs to the given session or user."""
+        criteria = self._scope_criteria(session_id, user_id)
         with self.session_factory() as session:
             record = session.scalar(
                 select(CompletedActionRecord).where(
                     CompletedActionRecord.id == action_id,
-                    CompletedActionRecord.session_id == session_id,
+                    criteria,
                 )
             )
             if record is None:
@@ -199,21 +246,41 @@ class HistoryStore:
             session.commit()
             return True
 
-    def get_totals(self, session_id: str = DEFAULT_SESSION_ID) -> ImpactTotals:
-        """Aggregate estimates exclusively from stored completed records for one session."""
+    def get_totals(
+        self,
+        session_id: str = DEFAULT_SESSION_ID,
+        user_id: str | None = None,
+    ) -> ImpactTotals:
+        """Aggregate estimates exclusively from stored completed records for one session or user."""
+        criteria = self._scope_criteria(session_id, user_id)
         with self.session_factory() as session:
             row = session.execute(
                 select(
                     func.coalesce(func.sum(CompletedActionRecord.kg_diverted), 0.0),
                     func.coalesce(func.sum(CompletedActionRecord.co2e_saved_kg), 0.0),
                     func.coalesce(func.sum(CompletedActionRecord.recovered_value_inr), 0.0),
-                ).where(CompletedActionRecord.session_id == session_id)
+                ).where(criteria)
             ).one()
         return ImpactTotals(
             kg_diverted=EstimateMetric(value=round(float(row[0]), 3)),
             co2e_saved_kg=EstimateMetric(value=round(float(row[1]), 3)),
             recovered_value_inr=EstimateMetric(value=round(float(row[2]), 2)),
         )
+
+    def claim_session(self, session_id: str, user_id: str) -> int:
+        """Atomically merge all guest actions for a session into the signed-in user account."""
+        with self.session_factory() as session:
+            stmt = (
+                update(CompletedActionRecord)
+                .where(
+                    CompletedActionRecord.session_id == session_id,
+                    CompletedActionRecord.user_id.is_(None),
+                )
+                .values(user_id=user_id)
+            )
+            result = session.execute(stmt)
+            session.commit()
+            return int(cast(CursorResult[Any], result).rowcount)
 
     @staticmethod
     def _to_history_entry(record: CompletedActionRecord) -> HistoryEntry:

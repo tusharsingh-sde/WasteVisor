@@ -13,6 +13,7 @@ def isolated_test_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> I
     db_file = tmp_path / "test.db"
     monkeypatch.setenv("DATABASE_URL", "")
     monkeypatch.setenv("DB_PATH", str(db_file))
+    monkeypatch.setenv("NEON_AUTH_BASE_URL", "")
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("GROQ_API_KEY", "")
     monkeypatch.setenv("DEMO_MODE", "true")

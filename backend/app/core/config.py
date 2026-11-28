@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     demo_mode: bool = True
     database_url: str = ""
     db_path: str = "./wastevisor.db"
+    neon_auth_base_url: str = ""
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
     )
@@ -38,6 +39,14 @@ class Settings(BaseSettings):
         has_gemini = bool(self.gemini_api_key.strip() and self.gemini_model_id.strip())
         has_groq = bool(self.groq_api_key.strip() and self.groq_model_id.strip())
         return has_gemini or has_groq
+
+    @property
+    def neon_auth_jwks_url(self) -> str:
+        """Derive JWKS URL from NEON_AUTH_BASE_URL if configured."""
+        base = self.neon_auth_base_url.strip().rstrip("/")
+        if not base:
+            return ""
+        return f"{base}/.well-known/jwks.json"
 
     @field_validator("cors_origins", mode="before")
     @classmethod

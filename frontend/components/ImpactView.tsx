@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { AlertCircle, ArrowRight, RefreshCw, Trash2 } from "lucide-react";
+import { authClient } from "@/lib/auth/client";
+import { UserMenu } from "@/components/UserMenu";
 import {
   deleteHistoryEntry,
   fetchCatalogItems,
@@ -41,6 +43,7 @@ export function ImpactView() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const { data: session } = authClient.useSession();
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -216,11 +219,38 @@ export function ImpactView() {
 
   return (
     <div ref={containerRef} className="space-y-5">
-      <div className="pt-1">
+      <div className="flex items-center justify-between gap-3 pt-1">
         <h1 className="text-[28px] font-bold leading-[1.2] tracking-[-0.025em] text-[var(--ink)]">
           Your Impact
         </h1>
+        {session?.user ? (
+          <UserMenu user={session.user} />
+        ) : (
+          <Link
+            href="/auth/sign-in"
+            className="wv-pressable font-mono-tabular inline-flex h-9 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--ink)] hover:border-[var(--accent)]"
+          >
+            Sign in to sync
+          </Link>
+        )}
       </div>
+
+      {!session?.user && (
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold text-[var(--ink)]">Sync your impact</p>
+            <p className="text-[12px] text-[var(--muted)]">
+              Sign in to save and access your diverted waste logs across devices.
+            </p>
+          </div>
+          <Link
+            href="/auth/sign-in"
+            className="wv-pressable shrink-0 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-[12px] font-semibold text-[var(--on-primary)]"
+          >
+            Sign In
+          </Link>
+        </div>
+      )}
 
       {/* Hero CO2e Card */}
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
