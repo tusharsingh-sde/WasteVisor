@@ -4,6 +4,8 @@ import type {
   CompleteActionResponse,
   DemoSample,
   DemoSamplesResponse,
+  GuideRequest,
+  GuideResponse,
   HistoryResponse,
   IdentifyResponse,
   ImpactResponse,
@@ -305,6 +307,19 @@ export async function deleteHistoryEntry(actionId: string, signal?: AbortSignal)
   return requestJson<void>(`/api/history/${encodeURIComponent(actionId)}`, {
     method: "DELETE",
     includeSession: true,
+    signal,
+  });
+}
+
+export async function fetchActionGuide(
+  payload: GuideRequest,
+  signal?: AbortSignal,
+): Promise<GuideResponse> {
+  return requestJson<GuideResponse>("/api/guide", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    timeoutMs: 12_000,
     signal,
   });
 }

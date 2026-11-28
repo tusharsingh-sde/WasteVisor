@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     gemini_model_id: str = "gemini-2.5-flash"
     groq_api_key: str = ""
     groq_model_id: str = "meta-llama/llama-4-scout-17b-16e-instruct"
+    groq_guide_model_id: str = "llama-3.3-70b-versatile"
+    guide_timeout_seconds: float = Field(default=8.0, gt=0)
     vision_timeout_seconds: float = Field(default=15.0, gt=0)
     demo_mode: bool = True
     database_url: str = ""

@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.demo import router as demo_router
+from app.api.guide import router as guide_router
 from app.api.health import router as health_router
 from app.api.identify import router as identify_router
 from app.api.items import router as items_router
@@ -23,6 +24,7 @@ from app.core.config import Settings, get_settings
 from app.data.demo import SAMPLES_DIRECTORY, load_demo_fixtures
 from app.data.loader import load_startup_data
 from app.schemas.errors import ErrorDetail, ErrorEnvelope
+from app.services.guide import GuideCache, build_guide_provider
 from app.services.history import HistoryStore
 from app.services.vision import build_vision_providers
 
@@ -46,6 +48,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
                 settings,
                 vision_http_client,
             )
+            application.state.guide_provider = build_guide_provider(settings, vision_http_client)
+            application.state.guide_cache = GuideCache()
             yield
 
     application = FastAPI(
@@ -113,6 +117,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     application.include_router(demo_router, prefix="/api")
     application.include_router(identify_router, prefix="/api")
     application.include_router(recommend_router, prefix="/api")
+    application.include_router(guide_router, prefix="/api")
     application.include_router(items_router, prefix="/api")
     application.include_router(tracking_router, prefix="/api")
     return application

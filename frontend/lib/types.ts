@@ -148,3 +148,26 @@ export interface HistoryResponse {
 export interface ImpactResponse extends ImpactTotals {
   basis: string;
 }
+
+export interface GuideRequest {
+  item: string;
+  condition: Condition;
+  action_type: ActionType;
+  hazard_flags: string[];
+  category: string | null;
+}
+
+export interface GuideResponse {
+  item: string;
+  condition: Condition;
+  action_type: ActionType;
+  source: "groq" | "fallback";
+  cached: boolean;
+  preparation_checklist: string[];
+  steps: string[];
+  helper_title: string;
+  helper_items: string[];
+  copyable_text: string | null;
+  maps_query: string | null;
+  safety_warning: string | null;
+}

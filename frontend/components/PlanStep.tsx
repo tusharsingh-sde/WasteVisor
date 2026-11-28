@@ -8,9 +8,13 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowUpRight,
+  Check,
   CheckCircle2,
   ChevronRight,
   Clock,
+  Copy,
+  MapPin,
+  RefreshCw,
   ShieldAlert,
 } from "lucide-react";
 import {
@@ -23,6 +27,7 @@ import {
 import type {
   ActionType,
   CompleteActionResponse,
+  GuideResponse,
   RecommendationResult,
   RecommendedAction,
 } from "@/lib/types";
@@ -280,6 +285,10 @@ interface ActionGuideStepProps {
   itemDisplayName: string;
   isCatalogItem: boolean;
   selectedHazards: string[];
+  guide: GuideResponse | null;
+  guideLoading: boolean;
+  guideError: string | null;
+  onRetryGuide: () => void;
   completingAction: ActionType | null;
   completedReceipt: CompleteActionResponse | null;
   completeError: string | null;
@@ -294,6 +303,10 @@ export function ActionGuideStep({
   itemDisplayName,
   isCatalogItem,
   selectedHazards,
+  guide,
+  guideLoading,
+  guideError,
+  onRetryGuide,
   completingAction,
   completedReceipt,
   completeError,
@@ -304,12 +317,17 @@ export function ActionGuideStep({
   const [checkedSteps, setCheckedSteps] = useState<Record<number, boolean>>({});
   const [resaleInput, setResaleInput] = useState("");
   const [resaleError, setResaleError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
-  const showSafetyBanner = selectedHazards.length > 0 || Boolean(action.safety_warning);
+  const effectiveSafetyWarning = guide?.safety_warning || action.safety_warning;
+  const showSafetyBanner = selectedHazards.length > 0 || Boolean(effectiveSafetyWarning);
   const safetyBodyText =
-    action.safety_warning ||
+    effectiveSafetyWarning ||
     (selectedHazards.length > 0 && plan.safe_guidance) ||
     selectedHazards.map(formatTokenLabel).join(" · ");
+
+  const checklistItems = guide ? guide.preparation_checklist : action.preparation_checklist;
+  const stepItems = guide ? guide.steps : action.next_steps;
 
   const showResaleInput =
     action.action_type === "resale" && action.estimated_value_inr !== null && isCatalogItem;
@@ -318,6 +336,26 @@ export function ActionGuideStep({
 
   function toggleChecklist(idx: number) {
     setCheckedSteps((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  }
+
+  async function handleCopyListing(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Fallback for non-HTTPS LAN contexts where clipboard API may be restricted
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    }
   }
 
   function handleMarkCompleted() {
@@ -333,6 +371,10 @@ export function ActionGuideStep({
     }
     onCompleteAction(action);
   }
+
+  const mapsHref = guide?.maps_query
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(guide.maps_query)}`
+    : null;
 
   return (
     <div className="space-y-4">
@@ -415,15 +457,22 @@ export function ActionGuideStep({
       {/* Full Guide Card */}
       <article className="wv-stagger space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span
-            className={`font-mono-tabular inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] ${
-              action.rank === 1
-                ? "bg-[var(--accent)] text-[var(--on-primary)]"
-                : "border border-[var(--border)] bg-[var(--canvas)] text-[var(--muted)]"
-            }`}
-          >
-            {action.rank === 1 ? "Rank #1 · Recommended" : `Option #${action.rank}`}
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`font-mono-tabular inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] ${
+                action.rank === 1
+                  ? "bg-[var(--accent)] text-[var(--on-primary)]"
+                  : "border border-[var(--border)] bg-[var(--canvas)] text-[var(--muted)]"
+              }`}
+            >
+              {action.rank === 1 ? "Rank #1 · Recommended" : `Option #${action.rank}`}
+            </span>
+            {guide?.source === "groq" && (
+              <span className="font-mono-tabular rounded-full border border-[var(--border)] bg-[var(--canvas)] px-2 py-0.5 text-[10px] uppercase tracking-[0.06em] text-[var(--muted)]">
+                Tailored
+              </span>
+            )}
+          </div>
 
           <span className="font-mono-tabular inline-flex items-center gap-1 text-[11px] text-[var(--muted)]">
             <Clock className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />~
@@ -492,79 +541,172 @@ export function ActionGuideStep({
           </div>
         )}
 
-        {/* Preparation Checklist */}
-        {action.preparation_checklist.length > 0 && (
-          <div className="space-y-2">
-            <h2 className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
-              Preparation Checklist
-            </h2>
-            <ul className="space-y-1.5">
-              {action.preparation_checklist.map((step, index) => {
-                const checked = Boolean(checkedSteps[index]);
-                return (
-                  <li key={step}>
-                    <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3 py-2.5">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleChecklist(index)}
-                        className="sr-only"
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
-                          checked
-                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-primary)]"
-                            : "border-[var(--border)] bg-[var(--surface)] text-transparent"
-                        }`}
-                      >
-                        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 fill-none">
-                          <path
-                            d="M3.5 8.5L6.5 11.5L12.5 4.5"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            style={{
-                              strokeDasharray: 20,
-                              strokeDashoffset: checked ? 0 : 20,
-                              transition: "stroke-dashoffset 220ms cubic-bezier(0.22, 1, 0.36, 1)",
-                            }}
-                          />
-                        </svg>
-                      </span>
-                      <span
-                        className={`text-[14px] leading-snug ${
-                          checked ? "line-through text-[var(--muted)]" : "text-[var(--ink)]"
-                        }`}
-                      >
-                        {step}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
+        {/* Guide Loading Skeleton OR Content */}
+        {guideLoading ? (
+          <div role="status" aria-live="polite" className="space-y-3 py-1">
+            <p className="font-mono-tabular text-[11px] uppercase tracking-[0.08em] text-[var(--accent)]">
+              Tailoring guide for {itemDisplayName}...
+            </p>
+            <div className="h-11 rounded-xl bg-[var(--canvas)] animate-pulse" />
+            <div className="h-11 rounded-xl bg-[var(--canvas)] animate-pulse" />
+            <div className="h-24 rounded-xl bg-[var(--canvas)] animate-pulse" />
           </div>
-        )}
+        ) : (
+          <>
+            {guideError && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3 py-2.5 text-[12px] text-[var(--muted)]">
+                <span>Showing standard guide (tailored guide unavailable).</span>
+                <button
+                  type="button"
+                  onClick={onRetryGuide}
+                  className="font-mono-tabular inline-flex items-center gap-1 text-[11px] uppercase tracking-[0.06em] text-[var(--accent)]"
+                >
+                  <RefreshCw className="h-3 w-3" strokeWidth={1.6} aria-hidden="true" />
+                  Retry
+                </button>
+              </div>
+            )}
 
-        {/* Step-by-step Guide */}
-        {action.next_steps.length > 0 && (
-          <div className="space-y-2">
-            <h2 className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
-              Step-by-Step Guide
-            </h2>
-            <ol className="space-y-2">
-              {action.next_steps.map((step, index) => (
-                <li key={step} className="flex items-start gap-2.5 text-[14px] leading-snug">
-                  <span className="font-mono-tabular mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--canvas)] text-[11px] font-medium text-[var(--muted)]">
-                    {index + 1}
-                  </span>
-                  <span className="text-[var(--ink)]">{step}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
+            {/* Preparation Checklist */}
+            {checklistItems.length > 0 && (
+              <div className="space-y-2">
+                <h2 className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
+                  Preparation Checklist
+                </h2>
+                <ul className="space-y-1.5">
+                  {checklistItems.map((step, index) => {
+                    const checked = Boolean(checkedSteps[index]);
+                    return (
+                      <li key={step}>
+                        <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3 py-2.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleChecklist(index)}
+                            className="sr-only"
+                          />
+                          <span
+                            aria-hidden="true"
+                            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                              checked
+                                ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-primary)]"
+                                : "border-[var(--border)] bg-[var(--surface)] text-transparent"
+                            }`}
+                          >
+                            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 fill-none">
+                              <path
+                                d="M3.5 8.5L6.5 11.5L12.5 4.5"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                style={{
+                                  strokeDasharray: 20,
+                                  strokeDashoffset: checked ? 0 : 20,
+                                  transition:
+                                    "stroke-dashoffset 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+                                }}
+                              />
+                            </svg>
+                          </span>
+                          <span
+                            className={`text-[14px] leading-snug ${
+                              checked ? "line-through text-[var(--muted)]" : "text-[var(--ink)]"
+                            }`}
+                          >
+                            {step}
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
+            {/* Step-by-Step Guide */}
+            {stepItems.length > 0 && (
+              <div className="space-y-2">
+                <h2 className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
+                  Step-by-Step Guide
+                </h2>
+                <ol className="space-y-2">
+                  {stepItems.map((step, index) => (
+                    <li key={step} className="flex items-start gap-2.5 text-[14px] leading-snug">
+                      <span className="font-mono-tabular mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--canvas)] text-[11px] font-medium text-[var(--muted)]">
+                        {index + 1}
+                      </span>
+                      <span className="text-[var(--ink)]">{step}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
+            {/* Practical Action Kit (Listing Copy / Technician Questions / Compost Ratio / Maps) */}
+            {guide &&
+              (guide.helper_items.length > 0 || guide.copyable_text || mapsHref) && (
+                <section className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--canvas)] p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--ink)]">
+                      {guide.helper_title}
+                    </h2>
+                    <span className="font-mono-tabular text-[10px] uppercase tracking-[0.06em] text-[var(--muted)]">
+                      Action Kit
+                    </span>
+                  </div>
+
+                  {guide.helper_items.length > 0 && (
+                    <ul className="space-y-1.5 text-[13px] leading-snug text-[var(--muted)]">
+                      {guide.helper_items.map((tip) => (
+                        <li key={tip} className="flex items-start gap-2">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]" />
+                          <span>{tip}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {guide.copyable_text && (
+                    <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
+                      <p className="whitespace-pre-line text-[13px] leading-relaxed text-[var(--ink)]">
+                        {guide.copyable_text}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyListing(guide.copyable_text!)}
+                        className="wv-pressable inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--canvas)] px-3.5 text-[12px] font-medium text-[var(--ink)]"
+                      >
+                        {copied ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.8} aria-hidden="true" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
+                            Copy Listing Text
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {mapsHref && (
+                    <a
+                      href={mapsHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="wv-pressable flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-4 text-[13px] font-semibold text-[var(--ink)] hover:border-[var(--accent)]"
+                    >
+                      <MapPin className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.6} aria-hidden="true" />
+                      Find Nearby Drop-Off on Google Maps
+                      <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />
+                    </a>
+                  )}
+                </section>
+              )}
+          </>
         )}
 
         {/* Basis Note */}

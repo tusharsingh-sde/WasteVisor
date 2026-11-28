@@ -9,6 +9,7 @@ import { ScanStep } from "@/components/ScanStep";
 import {
   ApiError,
   completeAction,
+  fetchActionGuide,
   fetchCatalogItems,
   fetchDemoSamples,
   identifyDemoSample,
@@ -23,6 +24,7 @@ import type {
   CompleteActionResponse,
   Condition,
   DemoSample,
+  GuideResponse,
   Identification,
   RecommendationResult,
   RecommendedAction,
@@ -39,7 +41,9 @@ export function ScanFlow() {
   const stageRef = useRef<HTMLDivElement>(null);
   const identifyAbortRef = useRef<AbortController | null>(null);
   const recommendAbortRef = useRef<AbortController | null>(null);
+  const guideAbortRef = useRef<AbortController | null>(null);
   const requestSeqRef = useRef(0);
+  const guideSeqRef = useRef(0);
   const previewUrlRef = useRef<string | null>(null);
 
   const [step, setStep] = useState<Step>("scan");
@@ -74,6 +78,9 @@ export function ScanFlow() {
   const [recommendError, setRecommendError] = useState<string | null>(null);
   const [plan, setPlan] = useState<RecommendationResult | null>(null);
   const [selectedAction, setSelectedAction] = useState<RecommendedAction | null>(null);
+  const [guide, setGuide] = useState<GuideResponse | null>(null);
+  const [guideLoading, setGuideLoading] = useState(false);
+  const [guideError, setGuideError] = useState<string | null>(null);
   const [completingAction, setCompletingAction] = useState<ActionType | null>(null);
   const [completedReceipt, setCompletedReceipt] = useState<CompleteActionResponse | null>(null);
   const [completeError, setCompleteError] = useState<string | null>(null);
@@ -91,6 +98,7 @@ export function ScanFlow() {
     return () => {
       identifyAbortRef.current?.abort();
       recommendAbortRef.current?.abort();
+      guideAbortRef.current?.abort();
       if (previewUrlRef.current) {
         URL.revokeObjectURL(previewUrlRef.current);
       }
@@ -201,6 +209,7 @@ export function ScanFlow() {
   const resetToScan = useCallback(() => {
     identifyAbortRef.current?.abort();
     recommendAbortRef.current?.abort();
+    guideAbortRef.current?.abort();
     replacePreviewUrl(null);
     setIdentification(null);
     setSelectedItem("");
@@ -210,6 +219,9 @@ export function ScanFlow() {
     setAddedHazards([]);
     setPlan(null);
     setSelectedAction(null);
+    setGuide(null);
+    setGuideError(null);
+    setGuideLoading(false);
     setCompletedReceipt(null);
     setCompleteError(null);
     setRecommendError(null);
@@ -343,6 +355,9 @@ export function ScanFlow() {
     setAddedHazards([]);
     setPlan(null);
     setSelectedAction(null);
+    setGuide(null);
+    setGuideError(null);
+    setGuideLoading(false);
     setCompletedReceipt(null);
     setRecommendError(null);
     navigateStep("confirm");
@@ -351,8 +366,12 @@ export function ScanFlow() {
   // Changing item, condition, or hazards invalidates any old plan
   const discardOldPlan = useCallback(() => {
     recommendAbortRef.current?.abort();
+    guideAbortRef.current?.abort();
     setPlan(null);
     setSelectedAction(null);
+    setGuide(null);
+    setGuideError(null);
+    setGuideLoading(false);
     setCompletedReceipt(null);
     setCompleteError(null);
     setRecommendError(null);
@@ -440,13 +459,56 @@ export function ScanFlow() {
     }
   }, [combinedHazards, navigateStep, selectedCategory, selectedCondition, selectedItem]);
 
+  const loadGuideForAction = useCallback(
+    async (action: RecommendedAction) => {
+      if (!plan) return;
+      guideAbortRef.current?.abort();
+      const controller = new AbortController();
+      guideAbortRef.current = controller;
+      const seq = ++guideSeqRef.current;
+
+      setGuide(null);
+      setGuideError(null);
+      setGuideLoading(true);
+
+      try {
+        const result = await fetchActionGuide(
+          {
+            item: plan.item,
+            condition: plan.condition,
+            action_type: action.action_type,
+            hazard_flags: combinedHazards,
+            category: selectedCategory,
+          },
+          controller.signal,
+        );
+        if (seq !== guideSeqRef.current) return;
+        setGuide(result);
+      } catch (err) {
+        if (seq !== guideSeqRef.current) return;
+        if (err instanceof ApiError && err.code === "aborted") {
+          return;
+        }
+        setGuideError(
+          err instanceof Error ? err.message : "Could not load tailored guide.",
+        );
+      } finally {
+        if (seq === guideSeqRef.current) {
+          setGuideLoading(false);
+        }
+      }
+    },
+    [combinedHazards, plan, selectedCategory],
+  );
+
   const handleSelectAction = useCallback(
     (action: RecommendedAction) => {
       setSelectedAction(action);
       setCompleteError(null);
       navigateStep("guide");
+      void loadGuideForAction(action);
     },
-    [navigateStep],
+    [loadGuideForAction, navigateStep],
   );
 
   const handleCompleteAction = useCallback(
@@ -541,6 +603,12 @@ export function ScanFlow() {
           itemDisplayName={itemDisplayName}
           isCatalogItem={selectedCatalogItem !== null}
           selectedHazards={combinedHazards}
+          guide={guide}
+          guideLoading={guideLoading}
+          guideError={guideError}
+          onRetryGuide={() => {
+            if (selectedAction) void loadGuideForAction(selectedAction);
+          }}
           completingAction={completingAction}
           completedReceipt={completedReceipt}
           completeError={completeError}
