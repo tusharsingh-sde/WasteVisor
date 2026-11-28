@@ -79,3 +79,35 @@ def test_health_reports_postgresql_when_database_url_is_postgres() -> None:
 
     assert response.status_code == 200
     assert response.json()["storage"] == "postgresql"
+
+
+def test_cors_preflight_allows_configured_origin_and_blocks_disallowed() -> None:
+    settings = Settings(
+        _env_file=None,
+        cors_origins=["http://localhost:3000"],
+    )
+    client = TestClient(create_app(settings))
+
+    allowed = client.options(
+        "/api/history",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "DELETE",
+            "Access-Control-Request-Headers": "Content-Type, X-Session-Id",
+        },
+    )
+    assert allowed.status_code == 200
+    assert allowed.headers.get("access-control-allow-origin") == "http://localhost:3000"
+    assert "DELETE" in (allowed.headers.get("access-control-allow-methods") or "")
+    assert "x-session-id" in (allowed.headers.get("access-control-allow-headers") or "").lower()
+
+    disallowed = client.options(
+        "/api/history",
+        headers={
+            "Origin": "https://evil.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Content-Type",
+        },
+    )
+    assert disallowed.headers.get("access-control-allow-origin") is None
+
