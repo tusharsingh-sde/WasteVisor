@@ -171,3 +171,15 @@ items:
     hazard_flags: []
     condition_rules: {working: furniture_working, damaged: furniture_damaged, dead: furniture_dead, unknown: furniture_dead}
 
+category_fallbacks:
+  e_waste: electronic_dead
+  hazardous: hazardous
+  special_waste: hazardous
+  plastic: recycle
+  glass: recycle
+  paper: recycle
+  textile: recycle
+  organic: organic
+  household_liquid: oil
+  pharmaceutical: medicine
+  bulky_waste: furniture_dead

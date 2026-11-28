@@ -29,6 +29,13 @@ class ActionType(StrEnum):
     MEDICINE_TAKEBACK = "medicine_takeback"
 
 
+class ImpactModel(StrEnum):
+    """How baseline CO2e estimates scale across different action types."""
+
+    AVOIDED_MANUFACTURING = "avoided_manufacturing"
+    MATERIAL_RECOVERY = "material_recovery"
+
+
 class ActionDefinition(BaseModel):
     """User-facing label for an action type."""
 
@@ -70,30 +77,31 @@ class KnowledgeBase(BaseModel):
     version: int = Field(ge=1)
     actions: dict[ActionType, ActionDefinition]
     rule_sets: dict[str, list[ActionRule]]
-    items: dict[str, ItemDefinition] = Field(min_length=12, max_length=15)
+    items: dict[str, ItemDefinition] = Field(min_length=1)
+    category_fallbacks: dict[str, str] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def rules_only_reference_defined_actions(self) -> "KnowledgeBase":
-        missing = {
-            action
-            for item in self.items.values()
-            for rule_set_name in item.condition_rules.values()
-            for rule in self.rule_sets.get(rule_set_name, [])
-            for action in [rule.action]
-            if action not in self.actions
-        }
-        if missing:
-            raise ValueError(
-                f"Action definitions missing: {sorted(action.value for action in missing)}"
-            )
-        unknown_rule_sets = {
+        referenced_rule_sets = {
             rule_set
             for item in self.items.values()
             for rule_set in item.condition_rules.values()
-            if rule_set not in self.rule_sets
-        }
+        } | set(self.category_fallbacks.values())
+        unknown_rule_sets = referenced_rule_sets - set(self.rule_sets)
         if unknown_rule_sets:
             raise ValueError(f"Unknown rule sets: {sorted(unknown_rule_sets)}")
+
+        missing_actions = {
+            rule.action
+            for rule_set_name in referenced_rule_sets
+            for rule in self.rule_sets.get(rule_set_name, [])
+            if rule.action not in self.actions
+        }
+        if missing_actions:
+            raise ValueError(
+                f"Action definitions missing: {sorted(action.value for action in missing_actions)}"
+            )
+
         for name, rules in self.rule_sets.items():
             priorities = [rule.priority for rule in rules]
             if not rules or len(priorities) != len(set(priorities)):
@@ -119,6 +127,7 @@ class ImpactFactor(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    impact_model: ImpactModel
     kg_diverted: float = Field(ge=0)
     co2e_saved_kg: float = Field(ge=0)
     estimated_value_inr: ValueRange
@@ -134,4 +143,27 @@ class ImpactFactorTable(BaseModel):
     version: int = Field(ge=1)
     currency: str = Field(pattern="^INR$")
     method_note: str = Field(min_length=20)
-    factors: dict[str, ImpactFactor] = Field(min_length=12, max_length=15)
+    action_co2e_multipliers: dict[ImpactModel, dict[ActionType, float]]
+    factors: dict[str, ImpactFactor] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def multipliers_cover_models_and_actions(self) -> "ImpactFactorTable":
+        missing_models = set(ImpactModel) - set(self.action_co2e_multipliers)
+        if missing_models:
+            raise ValueError(
+                f"Missing action multipliers for models: {sorted(m.value for m in missing_models)}"
+            )
+        for model_type, action_map in self.action_co2e_multipliers.items():
+            missing_actions = set(ActionType) - set(action_map)
+            if missing_actions:
+                raise ValueError(
+                    f"Missing multipliers for {model_type.value}: "
+                    f"{sorted(a.value for a in missing_actions)}"
+                )
+            for action_type, multiplier in action_map.items():
+                if not 0.0 <= multiplier <= 1.0:
+                    raise ValueError(
+                        f"Multiplier for {model_type.value}.{action_type.value} "
+                        "must be between 0.0 and 1.0"
+                    )
+        return self

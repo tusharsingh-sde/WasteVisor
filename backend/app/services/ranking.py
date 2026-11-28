@@ -7,7 +7,12 @@ from app.schemas.knowledge import (
     ImpactFactorTable,
     KnowledgeBase,
 )
-from app.schemas.recommendation import RecommendationResult, RecommendedAction
+from app.schemas.recommendation import (
+    EstimatedValue,
+    ImpactEstimate,
+    RecommendationResult,
+    RecommendedAction,
+)
 from app.services.impact import estimate_item_impact, estimate_item_value
 
 ACTION_COPY: dict[ActionType, tuple[list[str], list[str]]] = {
@@ -198,15 +203,104 @@ def resolve_action_rules(
     return sorted(rules, key=lambda entry: entry.priority), active_hazards
 
 
+def _build_recommended_action(
+    rule: ActionRule,
+    rank: int,
+    *,
+    effort_minutes: int,
+    estimated_value_inr: EstimatedValue | None,
+    impact: ImpactEstimate | None,
+    safety_warning: str | None,
+) -> RecommendedAction:
+    return RecommendedAction(
+        action_type=rule.action,
+        rank=rank,
+        why_best=REASON_COPY.get(
+            rule.reason_code,
+            (
+                "This is the recommended next step for this item's condition "
+                f"({rule.reason_code.lower().replace('_', ' ')})."
+            ),
+        ),
+        reason_codes=[rule.reason_code],
+        effort_minutes=effort_minutes,
+        estimated_value_inr=estimated_value_inr,
+        impact=impact,
+        next_steps=ACTION_COPY[rule.action][0],
+        preparation_checklist=ACTION_COPY[rule.action][1],
+        safety_warning=safety_warning,
+    )
+
+
 def rank_actions(
     item_id: str,
     condition: Condition,
     knowledge: KnowledgeBase,
     factors: ImpactFactorTable,
     hazard_flags: list[str] | None = None,
+    category: str | None = None,
 ) -> RecommendationResult:
     """Rank eligible actions from the local rules; never ask an LLM to choose them."""
+    hazards = set(hazard_flags or [])
+    active_hazards = [flag for flag in HAZARD_SEVERITY_ORDER if flag in hazards]
+    warnings = [HAZARD_WARNINGS[flag] for flag in active_hazards if flag in HAZARD_WARNINGS]
+    safety_warning = " ".join(warnings) if warnings else None
+
     if item_id not in knowledge.items:
+        if active_hazards:
+            override_action = ACTIVE_HAZARD_ACTIONS[active_hazards[0]]
+            rule = ActionRule(
+                action=override_action,
+                priority=1,
+                reason_code="ACTIVE_HAZARD_SAFE_HANDLING",
+            )
+            return RecommendationResult(
+                item=item_id,
+                condition=condition.value,
+                needs_confirmation=True,
+                safe_guidance=(
+                    "Active hazard detected on an unconfirmed item. Follow safety guidance "
+                    "and keep it separate from household waste."
+                ),
+                recommended_actions=[
+                    _build_recommended_action(
+                        rule,
+                        1,
+                        effort_minutes=15,
+                        estimated_value_inr=None,
+                        impact=None,
+                        safety_warning=safety_warning,
+                    )
+                ],
+            )
+
+        fallback_rule_set = knowledge.category_fallbacks.get(category or "")
+        if fallback_rule_set:
+            fallback_rules = sorted(
+                knowledge.rule_sets[fallback_rule_set],
+                key=lambda entry: entry.priority,
+            )
+            return RecommendationResult(
+                item=item_id,
+                condition=condition.value,
+                needs_confirmation=True,
+                safe_guidance=(
+                    "This item is outside WasteVisor's exact catalog. Showing conservative "
+                    f"category-level guidance for '{category}' without impact estimates."
+                ),
+                recommended_actions=[
+                    _build_recommended_action(
+                        rule,
+                        rank,
+                        effort_minutes=15,
+                        estimated_value_inr=None,
+                        impact=None,
+                        safety_warning=None,
+                    )
+                    for rank, rule in enumerate(fallback_rules, start=1)
+                ],
+            )
+
         return RecommendationResult(
             item=item_id,
             condition=condition.value,
@@ -218,33 +312,15 @@ def rank_actions(
             recommended_actions=[],
         )
 
-    rules, active_hazards = resolve_action_rules(
-        item_id,
-        condition,
-        knowledge,
-        hazard_flags,
-    )
-    warnings = [HAZARD_WARNINGS[flag] for flag in active_hazards if flag in HAZARD_WARNINGS]
-    safety_warning = " ".join(warnings) if warnings else None
-
+    rules, _ = resolve_action_rules(item_id, condition, knowledge, hazard_flags)
     factor = factors.factors[item_id]
     recommended = [
-        RecommendedAction(
-            action_type=rule.action,
-            rank=rank,
-            why_best=REASON_COPY.get(
-                rule.reason_code,
-                (
-                    "This is the recommended next step for this item's condition "
-                    f"({rule.reason_code.lower().replace('_', ' ')})."
-                ),
-            ),
-            reason_codes=[rule.reason_code],
+        _build_recommended_action(
+            rule,
+            rank,
             effort_minutes=factor.effort_minutes,
-            estimated_value_inr=estimate_item_value(factor),
-            impact=estimate_item_impact(factor),
-            next_steps=ACTION_COPY[rule.action][0],
-            preparation_checklist=ACTION_COPY[rule.action][1],
+            estimated_value_inr=estimate_item_value(factor, rule.action),
+            impact=estimate_item_impact(factor, rule.action, factors),
             safety_warning=safety_warning,
         )
         for rank, rule in enumerate(rules, start=1)

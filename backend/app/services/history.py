@@ -17,6 +17,7 @@ from app.schemas.history import (
     StoredImpact,
 )
 from app.schemas.knowledge import ActionType, Condition, ImpactFactorTable, KnowledgeBase
+from app.services.impact import estimate_action_co2e
 from app.services.ranking import resolve_action_rules
 
 
@@ -85,7 +86,7 @@ class HistoryStore:
             action_type=action_type.value,
             completed_at=timestamp,
             kg_diverted=factor.kg_diverted,
-            co2e_saved_kg=factor.co2e_saved_kg,
+            co2e_saved_kg=estimate_action_co2e(factor, action_type, factors),
             recovered_value_inr=recovered_value_inr or 0.0,
         )
         with self.session_factory() as session:

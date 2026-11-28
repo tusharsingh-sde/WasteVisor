@@ -15,6 +15,7 @@ class RecommendRequest(BaseModel):
     item: str = Field(min_length=1)
     condition: Condition
     hazard_flags: list[str] = Field(default_factory=list)
+    category: str | None = None
     city: str | None = None
     context: dict[str, str | bool | int | float] | None = None
 

@@ -186,3 +186,35 @@ def test_hazard_override_works_end_to_end_across_recommend_and_complete(client) 
         },
     )
     assert safe_complete.status_code == 201
+
+
+def test_completed_disposal_persists_action_scaled_co2e(client) -> None:
+    completion = client.post(
+        "/api/actions/complete",
+        json={
+            "item": "old_smartphone",
+            "condition": "dead",
+            "action_type": "authorized_disposal",
+        },
+    )
+    impact = client.get("/api/impact")
+
+    assert completion.status_code == 201
+    assert impact.json()["co2e_saved_kg"]["value"] == 3.5
+
+
+def test_recommend_supports_category_fallback_for_unlisted_item(client) -> None:
+    response = client.post(
+        "/api/recommend",
+        json={
+            "item": "old_headphones",
+            "condition": "dead",
+            "category": "e_waste",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["needs_confirmation"] is True
+    assert body["recommended_actions"][0]["action_type"] == "authorized_disposal"
+    assert body["recommended_actions"][0]["impact"] is None
