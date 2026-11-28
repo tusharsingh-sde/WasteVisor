@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ConfirmStep } from "@/components/ConfirmStep";
-import { PlanStep } from "@/components/PlanStep";
+import { ActionGuideStep, PlanOptionsStep } from "@/components/PlanStep";
 import { ScanStep } from "@/components/ScanStep";
 import {
   ApiError,
@@ -28,7 +28,7 @@ import type {
   RecommendedAction,
 } from "@/lib/types";
 
-type Step = "scan" | "confirm" | "plan";
+type Step = "scan" | "confirm" | "options" | "guide";
 
 type RetryTarget =
   | { kind: "file"; file: File }
@@ -69,10 +69,11 @@ export function ScanFlow() {
   const [lockedHazards, setLockedHazards] = useState<string[]>([]);
   const [addedHazards, setAddedHazards] = useState<string[]>([]);
 
-  // Plan & Complete state
+  // Plan & Guide & Complete state
   const [isRecommending, setIsRecommending] = useState(false);
   const [recommendError, setRecommendError] = useState<string | null>(null);
   const [plan, setPlan] = useState<RecommendationResult | null>(null);
+  const [selectedAction, setSelectedAction] = useState<RecommendedAction | null>(null);
   const [completingAction, setCompletingAction] = useState<ActionType | null>(null);
   const [completedReceipt, setCompletedReceipt] = useState<CompleteActionResponse | null>(null);
   const [completeError, setCompleteError] = useState<string | null>(null);
@@ -109,7 +110,7 @@ export function ScanFlow() {
     };
   }, []);
 
-  // Sync device Back button with Scan -> Confirm -> Plan steps
+  // Sync device Back button with Scan -> Confirm -> Options -> Guide steps
   const navigateStep = useCallback((nextStep: Step, pushHistory = true) => {
     setStep(nextStep);
     if (pushHistory && typeof window !== "undefined") {
@@ -123,15 +124,19 @@ export function ScanFlow() {
     const onPopState = (event: PopStateEvent) => {
       const state = event.state as { wvStep?: Step } | null;
       const target = state?.wvStep ?? "scan";
-      if (target === "plan" && !plan) {
+      if ((target === "options" || target === "guide") && !plan) {
         setStep("scan");
+        return;
+      }
+      if (target === "guide" && !selectedAction) {
+        setStep("options");
         return;
       }
       setStep(target);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [plan]);
+  }, [plan, selectedAction]);
 
   // Stage transition choreography (y: 12 -> 0, opacity: 0 -> 1, duration 0.36, stagger 0.045)
   useGSAP(
@@ -204,6 +209,7 @@ export function ScanFlow() {
     setLockedHazards([]);
     setAddedHazards([]);
     setPlan(null);
+    setSelectedAction(null);
     setCompletedReceipt(null);
     setCompleteError(null);
     setRecommendError(null);
@@ -221,6 +227,7 @@ export function ScanFlow() {
       setLockedHazards([...result.hazard_flags]);
       setAddedHazards([]);
       setPlan(null);
+      setSelectedAction(null);
       setCompletedReceipt(null);
       setCompleteError(null);
       setRecommendError(null);
@@ -335,6 +342,7 @@ export function ScanFlow() {
     setLockedHazards([]);
     setAddedHazards([]);
     setPlan(null);
+    setSelectedAction(null);
     setCompletedReceipt(null);
     setRecommendError(null);
     navigateStep("confirm");
@@ -344,6 +352,7 @@ export function ScanFlow() {
   const discardOldPlan = useCallback(() => {
     recommendAbortRef.current?.abort();
     setPlan(null);
+    setSelectedAction(null);
     setCompletedReceipt(null);
     setCompleteError(null);
     setRecommendError(null);
@@ -412,9 +421,10 @@ export function ScanFlow() {
       if (seq !== requestSeqRef.current) return;
 
       setPlan(result);
+      setSelectedAction(null);
       setCompletedReceipt(null);
       setCompleteError(null);
-      navigateStep("plan");
+      navigateStep("options");
     } catch (err) {
       if (seq !== requestSeqRef.current) return;
       if (err instanceof ApiError && err.code === "aborted") {
@@ -429,6 +439,15 @@ export function ScanFlow() {
       }
     }
   }, [combinedHazards, navigateStep, selectedCategory, selectedCondition, selectedItem]);
+
+  const handleSelectAction = useCallback(
+    (action: RecommendedAction) => {
+      setSelectedAction(action);
+      setCompleteError(null);
+      navigateStep("guide");
+    },
+    [navigateStep],
+  );
 
   const handleCompleteAction = useCallback(
     async (action: RecommendedAction, recoveredValueInr?: number) => {
@@ -505,16 +524,27 @@ export function ScanFlow() {
         />
       )}
 
-      {step === "plan" && plan && (
-        <PlanStep
+      {step === "options" && plan && (
+        <PlanOptionsStep
           plan={plan}
+          itemDisplayName={itemDisplayName}
+          selectedHazards={combinedHazards}
+          onBackToConfirm={() => navigateStep("confirm")}
+          onSelectAction={handleSelectAction}
+        />
+      )}
+
+      {step === "guide" && plan && selectedAction && (
+        <ActionGuideStep
+          plan={plan}
+          action={selectedAction}
           itemDisplayName={itemDisplayName}
           isCatalogItem={selectedCatalogItem !== null}
           selectedHazards={combinedHazards}
           completingAction={completingAction}
           completedReceipt={completedReceipt}
           completeError={completeError}
-          onBackToConfirm={() => navigateStep("confirm")}
+          onBackToOptions={() => navigateStep("options")}
           onScanAnother={resetToScan}
           onCompleteAction={(action, value) => void handleCompleteAction(action, value)}
         />

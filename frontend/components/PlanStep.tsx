@@ -9,7 +9,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   CheckCircle2,
-  ChevronDown,
+  ChevronRight,
   Clock,
   ShieldAlert,
 } from "lucide-react";
@@ -27,299 +27,71 @@ import type {
   RecommendedAction,
 } from "@/lib/types";
 
-interface PlanStepProps {
-  plan: RecommendationResult;
-  itemDisplayName: string;
-  isCatalogItem: boolean;
+interface SafetyBannerProps {
   selectedHazards: string[];
-  completingAction: ActionType | null;
-  completedReceipt: CompleteActionResponse | null;
-  completeError: string | null;
-  onBackToConfirm: () => void;
-  onScanAnother: () => void;
-  onCompleteAction: (action: RecommendedAction, recoveredValueInr?: number) => void;
+  safetyBodyText: string;
+  bannerRef?: React.RefObject<HTMLElement | null>;
 }
 
-interface ActionCardProps {
-  action: RecommendedAction;
-  isPrimary: boolean;
-  isCatalogItem: boolean;
-  isCompleting: boolean;
-  isPlanCompleted: boolean;
-  onComplete: (action: RecommendedAction, recoveredValueInr?: number) => void;
-}
-
-function ActionCard({
-  action,
-  isPrimary,
-  isCatalogItem,
-  isCompleting,
-  isPlanCompleted,
-  onComplete,
-}: ActionCardProps) {
-  const [checkedSteps, setCheckedSteps] = useState<Record<number, boolean>>({});
-  const [resaleInput, setResaleInput] = useState("");
-  const [resaleError, setResaleError] = useState<string | null>(null);
-
-  const showResaleInput =
-    action.action_type === "resale" && action.estimated_value_inr !== null && isCatalogItem;
-
-  function toggleChecklist(idx: number) {
-    setCheckedSteps((prev) => ({ ...prev, [idx]: !prev[idx] }));
-  }
-
-  function handleMarkCompleted() {
-    setResaleError(null);
-    if (showResaleInput && resaleInput.trim() !== "") {
-      const parsed = Number(resaleInput.trim());
-      if (!Number.isFinite(parsed) || parsed < 0) {
-        setResaleError("Enter a valid non-negative INR amount, or leave blank.");
-        return;
-      }
-      onComplete(action, parsed);
-      return;
-    }
-    onComplete(action);
-  }
-
+function SafetyBanner({ selectedHazards, safetyBodyText, bannerRef }: SafetyBannerProps) {
   return (
-    <article className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
-      {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span
-          className={`font-mono-tabular inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] ${
-            isPrimary
-              ? "bg-[var(--accent)] text-[var(--on-primary)]"
-              : "border border-[var(--border)] bg-[var(--canvas)] text-[var(--muted)]"
-          }`}
-        >
-          {isPrimary ? `Rank #${action.rank} · Best Action` : `Rank #${action.rank}`}
-        </span>
-
-        <span className="font-mono-tabular inline-flex items-center gap-1 text-[11px] text-[var(--muted)]">
-          <Clock className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />~
-          {action.effort_minutes} min
-        </span>
+    <section
+      ref={bannerRef}
+      role="alert"
+      className="rounded-xl border border-[var(--danger-border)] bg-[var(--danger-surface)] p-3.5"
+    >
+      <div className="flex items-start gap-2.5">
+        <ShieldAlert
+          className="mt-0.5 h-5 w-5 shrink-0 text-[var(--danger)]"
+          strokeWidth={1.7}
+          aria-hidden="true"
+        />
+        <div className="space-y-1">
+          <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--danger)]">
+            Safety Notice
+            {selectedHazards.length > 0
+              ? ` · ${selectedHazards.map(formatTokenLabel).join(", ")}`
+              : ""}
+          </p>
+          <p className="text-[13px] font-medium leading-snug text-[var(--ink)]">
+            {safetyBodyText}
+          </p>
+        </div>
       </div>
-
-      {/* Action Title & Why */}
-      <div className="space-y-1.5">
-        <h2 className="text-[20px] font-bold tracking-[-0.02em] text-[var(--ink)]">
-          {ACTION_LABELS[action.action_type]}
-        </h2>
-        <p className="text-[14px] leading-relaxed text-[var(--muted)]">{action.why_best}</p>
-      </div>
-
-      {/* Impact & Value Metrics — render ONLY when present */}
-      {(action.impact !== null || action.estimated_value_inr !== null) && (
-        <div className="grid grid-cols-2 gap-2">
-          {action.impact !== null && (
-            <>
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--canvas)] p-3">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[12px] text-[var(--muted)]">Diverted</span>
-                  {action.impact.is_estimate && (
-                    <span className="font-mono-tabular text-[9px] uppercase tracking-[0.08em] text-[var(--muted)]">
-                      ESTIMATE
-                    </span>
-                  )}
-                </div>
-                <p className="font-mono-tabular mt-1 text-[17px] font-semibold text-[var(--ink)]">
-                  {formatKg(action.impact.kg_diverted, 3)}
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--canvas)] p-3">
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[12px] text-[var(--muted)]">CO₂e Saved</span>
-                  {action.impact.is_estimate && (
-                    <span className="font-mono-tabular text-[9px] uppercase tracking-[0.08em] text-[var(--muted)]">
-                      ESTIMATE
-                    </span>
-                  )}
-                </div>
-                <p className="font-mono-tabular mt-1 text-[17px] font-semibold text-[var(--ink)]">
-                  {formatKg(action.impact.co2e_saved_kg, 2)}
-                </p>
-              </div>
-            </>
-          )}
-
-          {action.estimated_value_inr !== null && (
-            <div className="col-span-2 rounded-xl border border-[var(--border)] bg-[var(--canvas)] p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[12px] text-[var(--muted)]">Indicative Value Range</span>
-                {action.estimated_value_inr.is_estimate && (
-                  <span className="font-mono-tabular text-[9px] uppercase tracking-[0.08em] text-[var(--muted)]">
-                    ESTIMATE
-                  </span>
-                )}
-              </div>
-              <p className="font-mono-tabular mt-1 text-[18px] font-semibold text-[var(--ink)]">
-                {formatInr(action.estimated_value_inr.min)} –{" "}
-                {formatInr(action.estimated_value_inr.max)}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Preparation Checklist (Real Checkboxes + SVG Checkmark Stroke) */}
-      {action.preparation_checklist.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
-            Preparation Checklist
-          </h3>
-          <ul className="space-y-1.5">
-            {action.preparation_checklist.map((step, index) => {
-              const checked = Boolean(checkedSteps[index]);
-              return (
-                <li key={step}>
-                  <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3 py-2.5">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleChecklist(index)}
-                      className="sr-only"
-                    />
-                    <span
-                      aria-hidden="true"
-                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
-                        checked
-                          ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-primary)]"
-                          : "border-[var(--border)] bg-[var(--surface)] text-transparent"
-                      }`}
-                    >
-                      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 fill-none">
-                        <path
-                          d="M3.5 8.5L6.5 11.5L12.5 4.5"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          style={{
-                            strokeDasharray: 20,
-                            strokeDashoffset: checked ? 0 : 20,
-                            transition: "stroke-dashoffset 220ms cubic-bezier(0.22, 1, 0.36, 1)",
-                          }}
-                        />
-                      </svg>
-                    </span>
-                    <span
-                      className={`text-[14px] leading-snug ${
-                        checked ? "line-through text-[var(--muted)]" : "text-[var(--ink)]"
-                      }`}
-                    >
-                      {step}
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-
-      {/* Next Steps */}
-      {action.next_steps.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
-            Next Steps
-          </h3>
-          <ol className="space-y-2">
-            {action.next_steps.map((step, index) => (
-              <li key={step} className="flex items-start gap-2.5 text-[14px] leading-snug">
-                <span className="font-mono-tabular mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--canvas)] text-[11px] font-medium text-[var(--muted)]">
-                  {index + 1}
-                </span>
-                <span className="text-[var(--ink)]">{step}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-
-      {/* Basis Note (from backend) */}
-      {(action.impact?.basis || action.estimated_value_inr?.basis) && (
-        <p className="text-[12px] leading-relaxed text-[var(--muted)]">
-          {action.impact?.basis || action.estimated_value_inr?.basis}
-        </p>
-      )}
-
-      {/* Optional Resale Value Input */}
-      {showResaleInput && !isPlanCompleted && (
-        <div className="space-y-1.5 border-t border-[var(--border)] pt-3">
-          <label
-            htmlFor={`resale-inr-${action.rank}`}
-            className="font-mono-tabular block text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]"
-          >
-            Recovered Amount in INR (Optional)
-          </label>
-          <input
-            id={`resale-inr-${action.rank}`}
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
-            placeholder="Leave blank if not sold yet"
-            value={resaleInput}
-            onChange={(e) => {
-              setResaleInput(e.target.value);
-              if (resaleError) setResaleError(null);
-            }}
-            disabled={isCompleting}
-            className="font-mono-tabular min-h-[46px] w-full rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3.5 text-[15px] text-[var(--ink)]"
-          />
-          {resaleError && <p className="text-[12px] text-[var(--danger)]">{resaleError}</p>}
-        </div>
-      )}
-
-      {/* Completion Button (Catalog items only) */}
-      {!isPlanCompleted && isCatalogItem && (
-        <button
-          type="button"
-          disabled={isCompleting}
-          onClick={handleMarkCompleted}
-          className={`wv-pressable flex h-[52px] w-full items-center justify-center rounded-full px-5 text-[15px] font-semibold disabled:cursor-not-allowed disabled:opacity-45 ${
-            isPrimary
-              ? "bg-[var(--accent)] text-[var(--on-primary)]"
-              : "border border-[var(--border)] bg-[var(--canvas)] text-[var(--ink)]"
-          }`}
-        >
-          {isCompleting ? "Saving..." : "Mark Action Completed"}
-        </button>
-      )}
-    </article>
+    </section>
   );
 }
 
-export function PlanStep({
+/* -------------------------------------------------------------------------- */
+/* Step 3: Choose Action Screen (Clean Selectable Option Cards)               */
+/* -------------------------------------------------------------------------- */
+
+interface PlanOptionsStepProps {
+  plan: RecommendationResult;
+  itemDisplayName: string;
+  selectedHazards: string[];
+  onBackToConfirm: () => void;
+  onSelectAction: (action: RecommendedAction) => void;
+}
+
+export function PlanOptionsStep({
   plan,
   itemDisplayName,
-  isCatalogItem,
   selectedHazards,
-  completingAction,
-  completedReceipt,
-  completeError,
   onBackToConfirm,
-  onScanAnother,
-  onCompleteAction,
-}: PlanStepProps) {
+  onSelectAction,
+}: PlanOptionsStepProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const safetyBannerRef = useRef<HTMLElement>(null);
 
-  const primaryAction = plan.recommended_actions[0] ?? null;
-  const alternativeActions = plan.recommended_actions.slice(1);
   const backendSafetyWarning =
     plan.recommended_actions.find((a) => a.safety_warning)?.safety_warning ?? null;
-
   const showSafetyBanner = selectedHazards.length > 0 || Boolean(backendSafetyWarning);
   const safetyBodyText =
     backendSafetyWarning ||
     (selectedHazards.length > 0 && plan.safe_guidance) ||
     selectedHazards.map(formatTokenLabel).join(" · ");
 
-  // Safety banner immediate entrance + single subtle border-emphasis pulse
   useGSAP(
     () => {
       if (!showSafetyBanner || !safetyBannerRef.current) return;
@@ -348,8 +120,8 @@ export function PlanStep({
 
   return (
     <div ref={containerRef} className="space-y-4">
-      {/* Sub-navigation */}
-      <div className="wv-stagger flex items-center justify-between">
+      {/* Top Bar */}
+      <div className="wv-stagger flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={onBackToConfirm}
@@ -360,39 +132,35 @@ export function PlanStep({
         </button>
 
         <span className="font-mono-tabular text-[11px] uppercase tracking-[0.08em] text-[var(--muted)]">
-          {itemDisplayName} · {CONDITION_LABELS[plan.condition]}
+          Step 3 of 4
         </span>
       </div>
 
-      {/* Pinned Safety Alert Banner (Above all actions) */}
+      {/* Heading */}
+      <section className="wv-stagger space-y-1">
+        <p className="font-mono-tabular text-[11px] uppercase tracking-[0.08em] text-[var(--muted)]">
+          {itemDisplayName} · {CONDITION_LABELS[plan.condition]}
+        </p>
+        <h1 className="text-[24px] font-bold leading-[1.2] tracking-[-0.02em] text-[var(--ink)]">
+          Choose your next step
+        </h1>
+        <p className="text-[14px] text-[var(--muted)]">
+          Select an option below to open its step-by-step guide and preparation checklist.
+        </p>
+      </section>
+
+      {/* Non-sticky Safety Banner (zero overlap on scroll) */}
       {showSafetyBanner && (
-        <section
-          ref={safetyBannerRef}
-          role="alert"
-          className="sticky top-[70px] z-20 rounded-xl border border-[var(--danger-border)] bg-[var(--danger-surface)] p-3.5"
-        >
-          <div className="flex items-start gap-2.5">
-            <ShieldAlert
-              className="mt-0.5 h-5 w-5 shrink-0 text-[var(--danger)]"
-              strokeWidth={1.7}
-              aria-hidden="true"
-            />
-            <div className="space-y-1">
-              <p className="font-mono-tabular text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--danger)]">
-                Safety Notice
-                {selectedHazards.length > 0
-                  ? ` · ${selectedHazards.map(formatTokenLabel).join(", ")}`
-                  : ""}
-              </p>
-              <p className="text-[13px] font-medium leading-snug text-[var(--ink)]">
-                {safetyBodyText}
-              </p>
-            </div>
-          </div>
-        </section>
+        <div className="wv-stagger">
+          <SafetyBanner
+            bannerRef={safetyBannerRef}
+            selectedHazards={selectedHazards}
+            safetyBodyText={safetyBodyText}
+          />
+        </div>
       )}
 
-      {/* Confirmation / Safe Guidance Notice (when needs_confirmation is true) */}
+      {/* Confirmation Notice */}
       {plan.needs_confirmation && (
         <section
           role="status"
@@ -412,6 +180,183 @@ export function PlanStep({
             )}
           </div>
         </section>
+      )}
+
+      {/* Selectable Action Option Cards */}
+      {plan.recommended_actions.length > 0 ? (
+        <div className="space-y-3">
+          {plan.recommended_actions.map((action, idx) => {
+            const isRecommended = idx === 0;
+            return (
+              <button
+                key={`${action.rank}-${action.action_type}`}
+                type="button"
+                onClick={() => onSelectAction(action)}
+                className={`wv-stagger wv-pressable block w-full rounded-2xl border bg-[var(--surface)] p-4 text-left transition-colors hover:border-[var(--accent)] ${
+                  isRecommended ? "border-[var(--accent)]" : "border-[var(--border)]"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`font-mono-tabular inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.08em] ${
+                          isRecommended
+                            ? "bg-[var(--accent)] text-[var(--on-primary)]"
+                            : "border border-[var(--border)] bg-[var(--canvas)] text-[var(--muted)]"
+                        }`}
+                      >
+                        {isRecommended ? `Rank #${action.rank} · Recommended` : `Option #${action.rank}`}
+                      </span>
+                      <span className="font-mono-tabular inline-flex items-center gap-1 text-[11px] text-[var(--muted)]">
+                        <Clock className="h-3 w-3" strokeWidth={1.6} aria-hidden="true" />~
+                        {action.effort_minutes} min
+                      </span>
+                    </div>
+
+                    <h2 className="text-[18px] font-bold tracking-[-0.015em] text-[var(--ink)]">
+                      {ACTION_LABELS[action.action_type]}
+                    </h2>
+
+                    <p className="text-[13px] leading-relaxed text-[var(--muted)]">
+                      {action.why_best}
+                    </p>
+
+                    {/* Compact Metric Preview Pills */}
+                    {(action.impact !== null || action.estimated_value_inr !== null) && (
+                      <div className="font-mono-tabular flex flex-wrap gap-2 pt-1 text-[11px] text-[var(--ink)]">
+                        {action.impact !== null && (
+                          <span className="rounded-full border border-[var(--border)] bg-[var(--canvas)] px-2.5 py-1">
+                            {formatKg(action.impact.co2e_saved_kg, 2)} CO₂e
+                          </span>
+                        )}
+                        {action.estimated_value_inr !== null && (
+                          <span className="rounded-full border border-[var(--border)] bg-[var(--canvas)] px-2.5 py-1 text-[var(--accent)]">
+                            {formatInr(action.estimated_value_inr.min)}–
+                            {formatInr(action.estimated_value_inr.max)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <span className="mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--canvas)] text-[var(--ink)]">
+                    <ChevronRight className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <section className="wv-stagger space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+          <h2 className="text-[18px] font-semibold text-[var(--ink)]">
+            No specific action available yet
+          </h2>
+          <p className="text-[14px] leading-relaxed text-[var(--muted)]">
+            {plan.safe_guidance ||
+              "Confirm a supported household item so WasteVisor can rank safe actions."}
+          </p>
+          <button
+            type="button"
+            onClick={onBackToConfirm}
+            className="wv-pressable inline-flex min-h-[46px] items-center rounded-full bg-[var(--ink)] px-5 text-[14px] font-medium text-[var(--canvas)]"
+          >
+            Select a Supported Item
+          </button>
+        </section>
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Step 4: Dedicated Action Guide + Checklist + Complete Screen               */
+/* -------------------------------------------------------------------------- */
+
+interface ActionGuideStepProps {
+  plan: RecommendationResult;
+  action: RecommendedAction;
+  itemDisplayName: string;
+  isCatalogItem: boolean;
+  selectedHazards: string[];
+  completingAction: ActionType | null;
+  completedReceipt: CompleteActionResponse | null;
+  completeError: string | null;
+  onBackToOptions: () => void;
+  onScanAnother: () => void;
+  onCompleteAction: (action: RecommendedAction, recoveredValueInr?: number) => void;
+}
+
+export function ActionGuideStep({
+  plan,
+  action,
+  itemDisplayName,
+  isCatalogItem,
+  selectedHazards,
+  completingAction,
+  completedReceipt,
+  completeError,
+  onBackToOptions,
+  onScanAnother,
+  onCompleteAction,
+}: ActionGuideStepProps) {
+  const [checkedSteps, setCheckedSteps] = useState<Record<number, boolean>>({});
+  const [resaleInput, setResaleInput] = useState("");
+  const [resaleError, setResaleError] = useState<string | null>(null);
+
+  const showSafetyBanner = selectedHazards.length > 0 || Boolean(action.safety_warning);
+  const safetyBodyText =
+    action.safety_warning ||
+    (selectedHazards.length > 0 && plan.safe_guidance) ||
+    selectedHazards.map(formatTokenLabel).join(" · ");
+
+  const showResaleInput =
+    action.action_type === "resale" && action.estimated_value_inr !== null && isCatalogItem;
+  const isPlanCompleted = completedReceipt !== null;
+  const isCompleting = completingAction !== null;
+
+  function toggleChecklist(idx: number) {
+    setCheckedSteps((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  }
+
+  function handleMarkCompleted() {
+    setResaleError(null);
+    if (showResaleInput && resaleInput.trim() !== "") {
+      const parsed = Number(resaleInput.trim());
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        setResaleError("Enter a valid non-negative INR amount, or leave blank.");
+        return;
+      }
+      onCompleteAction(action, parsed);
+      return;
+    }
+    onCompleteAction(action);
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Back to Options Bar */}
+      <div className="wv-stagger flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onBackToOptions}
+          className="wv-pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 text-[13px] font-medium text-[var(--ink)]"
+        >
+          <ArrowLeft className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />
+          Change Option
+        </button>
+
+        <span className="font-mono-tabular text-[11px] uppercase tracking-[0.08em] text-[var(--muted)]">
+          Step 4 of 4
+        </span>
+      </div>
+
+      {/* Non-sticky Safety Banner */}
+      {showSafetyBanner && (
+        <div className="wv-stagger">
+          <SafetyBanner selectedHazards={selectedHazards} safetyBodyText={safetyBodyText} />
+        </div>
       )}
 
       {/* Completion Confirmation Receipt */}
@@ -467,73 +412,215 @@ export function PlanStep({
         </div>
       )}
 
-      {/* Primary Action Card OR Empty Actions Guidance */}
-      {primaryAction ? (
-        <div className="wv-stagger">
-          <ActionCard
-            action={primaryAction}
-            isPrimary
-            isCatalogItem={isCatalogItem}
-            isCompleting={completingAction !== null}
-            isPlanCompleted={completedReceipt !== null}
-            onComplete={onCompleteAction}
-          />
+      {/* Full Guide Card */}
+      <article className="wv-stagger space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span
+            className={`font-mono-tabular inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.08em] ${
+              action.rank === 1
+                ? "bg-[var(--accent)] text-[var(--on-primary)]"
+                : "border border-[var(--border)] bg-[var(--canvas)] text-[var(--muted)]"
+            }`}
+          >
+            {action.rank === 1 ? "Rank #1 · Recommended" : `Option #${action.rank}`}
+          </span>
+
+          <span className="font-mono-tabular inline-flex items-center gap-1 text-[11px] text-[var(--muted)]">
+            <Clock className="h-3.5 w-3.5" strokeWidth={1.6} aria-hidden="true" />~
+            {action.effort_minutes} min
+          </span>
         </div>
-      ) : (
-        <section className="wv-stagger space-y-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
-          <h2 className="text-[18px] font-semibold text-[var(--ink)]">
-            No specific action available yet
-          </h2>
-          <p className="text-[14px] leading-relaxed text-[var(--muted)]">
-            {plan.safe_guidance ||
-              "Confirm a supported household item so WasteVisor can rank safe actions."}
+
+        <div className="space-y-1.5">
+          <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--ink)]">
+            {ACTION_LABELS[action.action_type]}
+          </h1>
+          <p className="text-[14px] leading-relaxed text-[var(--muted)]">{action.why_best}</p>
+        </div>
+
+        {/* Impact & Value Metrics */}
+        {(action.impact !== null || action.estimated_value_inr !== null) && (
+          <div className="grid grid-cols-2 gap-2">
+            {action.impact !== null && (
+              <>
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--canvas)] p-3">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[12px] text-[var(--muted)]">Diverted</span>
+                    {action.impact.is_estimate && (
+                      <span className="font-mono-tabular text-[9px] uppercase tracking-[0.08em] text-[var(--muted)]">
+                        ESTIMATE
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-mono-tabular mt-1 text-[17px] font-semibold text-[var(--ink)]">
+                    {formatKg(action.impact.kg_diverted, 3)}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--canvas)] p-3">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[12px] text-[var(--muted)]">CO₂e Saved</span>
+                    {action.impact.is_estimate && (
+                      <span className="font-mono-tabular text-[9px] uppercase tracking-[0.08em] text-[var(--muted)]">
+                        ESTIMATE
+                      </span>
+                    )}
+                  </div>
+                  <p className="font-mono-tabular mt-1 text-[17px] font-semibold text-[var(--ink)]">
+                    {formatKg(action.impact.co2e_saved_kg, 2)}
+                  </p>
+                </div>
+              </>
+            )}
+
+            {action.estimated_value_inr !== null && (
+              <div className="col-span-2 rounded-xl border border-[var(--border)] bg-[var(--canvas)] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[12px] text-[var(--muted)]">Indicative Value Range</span>
+                  {action.estimated_value_inr.is_estimate && (
+                    <span className="font-mono-tabular text-[9px] uppercase tracking-[0.08em] text-[var(--muted)]">
+                      ESTIMATE
+                    </span>
+                  )}
+                </div>
+                <p className="font-mono-tabular mt-1 text-[18px] font-semibold text-[var(--ink)]">
+                  {formatInr(action.estimated_value_inr.min)} –{" "}
+                  {formatInr(action.estimated_value_inr.max)}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Preparation Checklist */}
+        {action.preparation_checklist.length > 0 && (
+          <div className="space-y-2">
+            <h2 className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
+              Preparation Checklist
+            </h2>
+            <ul className="space-y-1.5">
+              {action.preparation_checklist.map((step, index) => {
+                const checked = Boolean(checkedSteps[index]);
+                return (
+                  <li key={step}>
+                    <label className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3 py-2.5">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleChecklist(index)}
+                        className="sr-only"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                          checked
+                            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-primary)]"
+                            : "border-[var(--border)] bg-[var(--surface)] text-transparent"
+                        }`}
+                      >
+                        <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 fill-none">
+                          <path
+                            d="M3.5 8.5L6.5 11.5L12.5 4.5"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            style={{
+                              strokeDasharray: 20,
+                              strokeDashoffset: checked ? 0 : 20,
+                              transition: "stroke-dashoffset 220ms cubic-bezier(0.22, 1, 0.36, 1)",
+                            }}
+                          />
+                        </svg>
+                      </span>
+                      <span
+                        className={`text-[14px] leading-snug ${
+                          checked ? "line-through text-[var(--muted)]" : "text-[var(--ink)]"
+                        }`}
+                      >
+                        {step}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {/* Step-by-step Guide */}
+        {action.next_steps.length > 0 && (
+          <div className="space-y-2">
+            <h2 className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
+              Step-by-Step Guide
+            </h2>
+            <ol className="space-y-2">
+              {action.next_steps.map((step, index) => (
+                <li key={step} className="flex items-start gap-2.5 text-[14px] leading-snug">
+                  <span className="font-mono-tabular mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--canvas)] text-[11px] font-medium text-[var(--muted)]">
+                    {index + 1}
+                  </span>
+                  <span className="text-[var(--ink)]">{step}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
+        {/* Basis Note */}
+        {(action.impact?.basis || action.estimated_value_inr?.basis) && (
+          <p className="text-[12px] leading-relaxed text-[var(--muted)]">
+            {action.impact?.basis || action.estimated_value_inr?.basis}
           </p>
+        )}
+
+        {/* Optional Resale Value Input */}
+        {showResaleInput && !isPlanCompleted && (
+          <div className="space-y-1.5 border-t border-[var(--border)] pt-3">
+            <label
+              htmlFor="resale-inr-input"
+              className="font-mono-tabular block text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]"
+            >
+              Recovered Amount in INR (Optional)
+            </label>
+            <input
+              id="resale-inr-input"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="any"
+              placeholder="Leave blank if not sold yet"
+              value={resaleInput}
+              onChange={(e) => {
+                setResaleInput(e.target.value);
+                if (resaleError) setResaleError(null);
+              }}
+              disabled={isCompleting}
+              className="font-mono-tabular min-h-[46px] w-full rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-3.5 text-[15px] text-[var(--ink)]"
+            />
+            {resaleError && <p className="text-[12px] text-[var(--danger)]">{resaleError}</p>}
+          </div>
+        )}
+
+        {/* Primary CTA */}
+        {!isPlanCompleted && isCatalogItem && (
           <button
             type="button"
-            onClick={onBackToConfirm}
-            className="wv-pressable inline-flex min-h-[46px] items-center rounded-full bg-[var(--ink)] px-5 text-[14px] font-medium text-[var(--canvas)]"
+            disabled={isCompleting}
+            onClick={handleMarkCompleted}
+            className="wv-pressable flex h-[52px] w-full items-center justify-center rounded-full bg-[var(--accent)] px-5 text-[15px] font-semibold text-[var(--on-primary)] disabled:cursor-not-allowed disabled:opacity-45"
           >
-            Select a Supported Item
+            {isCompleting ? "Saving..." : "Mark Action Completed"}
           </button>
-        </section>
-      )}
+        )}
 
-      {/* Unlisted item note explaining why logging is disabled */}
-      {!isCatalogItem && primaryAction && (
-        <p className="wv-stagger rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-[13px] text-[var(--muted)]">
-          Impact logging is available only for items in the WasteVisor catalog. Go back to Edit
-          Details if this matches a supported catalog item.
-        </p>
-      )}
-
-      {/* Alternative Ranked Actions (Expandable) */}
-      {alternativeActions.length > 0 && (
-        <details className="wv-stagger group rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-          <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between px-4 text-[14px] font-semibold text-[var(--ink)]">
-            <span>
-              Other Ranked Options ({alternativeActions.length})
-            </span>
-            <ChevronDown
-              className="h-4 w-4 text-[var(--muted)] transition-transform group-open:rotate-180"
-              strokeWidth={1.6}
-              aria-hidden="true"
-            />
-          </summary>
-          <div className="space-y-3 border-t border-[var(--border)] p-3">
-            {alternativeActions.map((action) => (
-              <ActionCard
-                key={`${action.rank}-${action.action_type}`}
-                action={action}
-                isPrimary={false}
-                isCatalogItem={isCatalogItem}
-                isCompleting={completingAction !== null}
-                isPlanCompleted={completedReceipt !== null}
-                onComplete={onCompleteAction}
-              />
-            ))}
-          </div>
-        </details>
-      )}
+        {!isCatalogItem && (
+          <p className="rounded-xl border border-[var(--border)] bg-[var(--canvas)] p-3 text-[13px] text-[var(--muted)]">
+            Impact logging is available only for items in the WasteVisor catalog. Go back to Edit
+            Details if this matches a supported catalog item.
+          </p>
+        )}
+      </article>
     </div>
   );
 }

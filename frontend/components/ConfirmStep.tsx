@@ -57,14 +57,10 @@ export function ConfirmStep({
     selectedCatalogItem ? selectedCatalogItem.conditions : ALL_CONDITIONS,
   );
 
-  // Merge detected hazards + current item's potential hazards + standard active hazards
-  const hazardOptions = Array.from(
-    new Set([
-      ...lockedHazards,
-      ...(selectedCatalogItem?.hazard_flags ?? []),
-      ...SELECTABLE_HAZARDS,
-    ]),
-  );
+  // Only show relevant hazards for known catalog items; fall back to general list for unlisted
+  const hazardOptions = selectedCatalogItem
+    ? Array.from(new Set([...lockedHazards, ...selectedCatalogItem.hazard_flags]))
+    : Array.from(new Set([...lockedHazards, ...SELECTABLE_HAZARDS]));
 
   const confidencePercent =
     identification !== null ? Math.round(identification.confidence * 100) : null;
@@ -82,7 +78,7 @@ export function ConfirmStep({
           Rescan
         </button>
         <span className="font-mono-tabular text-[11px] uppercase tracking-[0.08em] text-[var(--muted)]">
-          Step 2 of 3
+          Step 2 of 4
         </span>
       </div>
 
@@ -218,8 +214,9 @@ export function ConfirmStep({
         </div>
       </section>
 
-      {/* Hazard Flags */}
-      <section className="wv-stagger space-y-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+      {/* Hazard Flags — only render when relevant to the selected item */}
+      {hazardOptions.length > 0 && (
+        <section className="wv-stagger space-y-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
         <div className="flex items-center justify-between gap-2">
           <span className="font-mono-tabular text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--muted)]">
             Visible Hazards
@@ -268,7 +265,8 @@ export function ConfirmStep({
             );
           })}
         </div>
-      </section>
+        </section>
+      )}
 
       {/* Submit Error */}
       {submitError && (

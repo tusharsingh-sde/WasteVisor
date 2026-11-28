@@ -17,82 +17,131 @@ from app.services.impact import estimate_item_impact, estimate_item_value
 
 ACTION_COPY: dict[ActionType, tuple[list[str], list[str]]] = {
     ActionType.REUSE: (
-        ["Keep the item for another use or pass it to someone who can use it."],
-        ["Check that it is clean and safe to use."],
+        [
+            "Clean and dry the item thoroughly so it is safe for another round of use.",
+            "Check for cracks, sharp edges, or loose parts before putting it back into service.",
+            "Repurpose it for household storage, organizers, or planters where suitable.",
+            "Keep it out of mixed waste until it reaches the end of its usable life.",
+        ],
+        [
+            "Wash and air-dry completely before storing.",
+            "Confirm the item is structurally safe to handle.",
+        ],
     ),
     ActionType.RESALE: (
         [
-            "Check the item's condition and remove personal data where relevant.",
-            "Compare offers on a resale platform you already trust.",
+            "Back up personal files, sign out of all accounts, and perform a full factory reset.",
+            "Remove SIM cards, memory cards, and any personal stickers or accessories.",
+            "Take 3-4 clear daylight photos showing the actual condition and any wear.",
+            "List on a trusted resale or buyback platform (e.g., Cashify, OLX) or local shop.",
         ],
-        ["Photograph the item honestly.", "Disclose defects and included accessories."],
+        [
+            "Back up important data and sign out of cloud locks.",
+            "Perform a factory reset and remove SIM/SD cards.",
+            "Clean the exterior and gather the charger or box if available.",
+        ],
     ),
     ActionType.REPAIR: (
         [
-            "Check whether repair is safe and practical.",
-            "Compare repair cost with the item's remaining usefulness.",
+            "Note the exact fault (battery drain, loose cable, cracked part) before visiting.",
+            "Get a quick repair quote from a local technician or authorized service center.",
+            "Compare the repair cost against replacement value before approving the fix.",
+            "If unrepairable, move the item to authorized e-waste or dry-waste recycling.",
         ],
         [
-            "Unplug or power down the item.",
-            "Do not open a battery or mains-powered device unless qualified.",
+            "Back up data if the item is an electronic device.",
+            "Unplug and let the item cool down before packing.",
         ],
     ),
     ActionType.DONATE_REFURBISH: (
-        ["Offer the clean, usable item to a person or organization that accepts it."],
-        ["Clean the item.", "Confirm acceptance and condition requirements before travelling."],
+        [
+            "Wash, wipe down, or reset the item so it is clean and ready for the next user.",
+            "Bundle matching parts or accessories together in a labeled bag or box.",
+            "Contact a local NGO, community drive, or refurbishment center to confirm acceptance.",
+            "Drop off or schedule pickup; avoid donating broken or unsafe items.",
+        ],
+        [
+            "Ensure the item is clean, dry, and usable.",
+            "Wipe personal data if donating electronics.",
+        ],
     ),
     ActionType.COMPOST: (
-        ["Add suitable organic material to a managed home or community compost system."],
         [
-            "Separate non-compostable packaging.",
-            "Follow the compost system's accepted-material guidance.",
+            "Chop fruit and vegetable peels into small pieces so they break down faster.",
+            "Layer 1 part wet kitchen scraps with 2 parts dry 'browns' (cocopeat, dry leaves, "
+            "or shredded cardboard) in a breathable bin or terracotta khamba.",
+            "Keep the pile lightly damp like a wrung-out sponge and aerate/turn it every 3-4 days.",
+            "Avoid meat, dairy, and heavy oil; harvest dark, earthy compost in 4-8 weeks.",
+        ],
+        [
+            "Remove stickers, rubber bands, plastic, and tea-bag staples.",
+            "Keep dry browns (cocopeat or dry leaves) ready to prevent odor.",
+            "Drain excess liquid from wet scraps before adding.",
         ],
     ),
     ActionType.RECYCLING: (
         [
-            "Keep the material clean and dry where appropriate.",
-            "Check that the local collection accepts this material.",
+            "Empty out any leftover food, liquid, or residue from the item.",
+            "Give containers a quick rinse and let them air-dry to avoid contaminating dry waste.",
+            "Flatten cardboard boxes or crush plastic bottles to save storage space.",
+            "Hand over to your local kabadiwala, municipal dry-waste collector, or drop-off bin.",
         ],
         [
-            "Separate components when safe.",
-            "Verify local acceptance before placing it for collection.",
+            "Empty and rinse out food or liquid residue.",
+            "Keep dry recyclables separate from wet kitchen waste.",
         ],
     ),
     ActionType.AUTHORIZED_DISPOSAL: (
         [
-            "Keep the item out of mixed household waste.",
-            "Use an authorized e-waste or bulky-waste collection route.",
+            "Keep the item completely separate from mixed household dry and wet waste.",
+            "Wipe personal data if the device still powers on safely.",
+            "Place it in a sturdy, dry box or pouch so components do not break in transit.",
+            "Drop it off at a CPCB-authorized e-waste collection point, brand take-back store, "
+            "or certified municipal facility.",
         ],
-        ["Store safely until handoff.", "Do not dismantle hazardous components."],
+        [
+            "Store in a cool, dry place away from heat until handoff.",
+            "Do not dismantle, crush, or burn electronic components.",
+        ],
     ),
     ActionType.HAZARDOUS_COLLECTION: (
         [
-            "Keep the item separate from household waste.",
-            "Use an appropriate authorized special-waste collection point.",
+            "Stop using the item immediately and isolate it from regular household waste.",
+            "Tape exposed battery terminals or seal leaking items inside a rigid, labeled "
+            "container.",
+            "Store away from heat, direct sunlight, children, and pets until disposal.",
+            "Hand over only to an authorized hazardous-waste collection center or municipal drive.",
         ],
         [
-            "Avoid opening, crushing, or mixing it with other waste.",
-            "Check local collection instructions.",
+            "Avoid bare-hand contact with leaking chemicals or broken glass.",
+            "Never puncture, compress, charge, or burn the item.",
+            "Label the container clearly before transport.",
         ],
     ),
     ActionType.USED_COOKING_OIL_COLLECTION: (
         [
-            "Let the oil cool and place it in a sealed container.",
-            "Ask the municipality or a verified collector about accepted drop-off.",
+            "Let the used cooking oil cool down completely to room temperature.",
+            "Strain out burnt food particles using a mesh strainer.",
+            "Pour the cooled oil into a clean, tightly sealed plastic or glass bottle.",
+            "Never pour oil down the sink; hand the sealed bottle to a RUCO/biodiesel collector "
+            "or local authorized drop-off point.",
         ],
         [
-            "Do not pour oil into a sink, drain, or soil.",
-            "Do not store hot oil in a sealed container.",
+            "Wait until the oil is completely cool before transferring.",
+            "Use a leak-proof bottle with a tight cap.",
         ],
     ),
     ActionType.MEDICINE_TAKEBACK: (
         [
-            "Keep medicine separate from household recycling.",
-            "Ask a pharmacy or local authority about authorized take-back.",
+            "Keep expired or unused medicines in their original blister strips or bottles.",
+            "Black out personal prescription details on outer labels if needed.",
+            "Never flush tablets down the toilet or throw loose strips in household trash.",
+            "Return them to a participating pharmacy, hospital take-back bin, or authorized "
+            "biomedical waste drop-off.",
         ],
         [
-            "Keep it in its packaging where safe.",
-            "Do not flush medicine unless official instructions specifically say so.",
+            "Keep medicines out of reach of children and pets until drop-off.",
+            "Do not crush tablets or empty capsules.",
         ],
     ),
 }
