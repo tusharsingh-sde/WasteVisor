@@ -150,3 +150,39 @@ def test_demo_sample_list_and_cached_identification(client) -> None:
         "is_demo": True,
         "sample_id": "smartphone_working",
     }
+
+
+def test_hazard_override_works_end_to_end_across_recommend_and_complete(client) -> None:
+    rec = client.post(
+        "/api/recommend",
+        json={
+            "item": "old_smartphone",
+            "condition": "working",
+            "hazard_flags": ["swollen_battery"],
+        },
+    )
+    assert rec.status_code == 200
+    assert rec.json()["recommended_actions"][0]["action_type"] == "authorized_disposal"
+    assert rec.json()["recommended_actions"][0]["safety_warning"]
+
+    unsafe_complete = client.post(
+        "/api/actions/complete",
+        json={
+            "item": "old_smartphone",
+            "condition": "working",
+            "action_type": "resale",
+            "hazard_flags": ["swollen_battery"],
+        },
+    )
+    assert unsafe_complete.status_code == 422
+
+    safe_complete = client.post(
+        "/api/actions/complete",
+        json={
+            "item": "old_smartphone",
+            "condition": "working",
+            "action_type": "authorized_disposal",
+            "hazard_flags": ["swollen_battery"],
+        },
+    )
+    assert safe_complete.status_code == 201

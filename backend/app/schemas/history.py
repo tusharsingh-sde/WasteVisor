@@ -14,6 +14,7 @@ class RecommendRequest(BaseModel):
 
     item: str = Field(min_length=1)
     condition: Condition
+    hazard_flags: list[str] = Field(default_factory=list)
     city: str | None = None
     context: dict[str, str | bool | int | float] | None = None
 
@@ -26,6 +27,7 @@ class CompleteActionRequest(BaseModel):
     item: str = Field(min_length=1)
     condition: Condition
     action_type: ActionType
+    hazard_flags: list[str] = Field(default_factory=list)
     completed_at: datetime | None = None
     recovered_value_inr: float | None = Field(default=None, ge=0)
 

@@ -1,17 +1,16 @@
 """Health endpoint."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
-from app.core.config import get_settings
 from app.schemas.health import HealthResponse
 
 router = APIRouter(tags=["health"])
 
 
 @router.get("/health", response_model=HealthResponse, summary="Check WasteVisor backend status")
-def health_check() -> HealthResponse:
+def health_check(request: Request) -> HealthResponse:
     """Report app status and configured capabilities without exposing credentials."""
-    settings = get_settings()
+    settings = request.app.state.settings
     return HealthResponse(
         status="ok",
         demo_mode=settings.demo_mode,

@@ -41,6 +41,7 @@ def complete_action(
             recovered_value_inr=body.recovered_value_inr,
             knowledge=knowledge,
             factors=request.app.state.impact_factors,
+            hazard_flags=body.hazard_flags,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

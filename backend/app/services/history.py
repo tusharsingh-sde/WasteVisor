@@ -17,6 +17,7 @@ from app.schemas.history import (
     StoredImpact,
 )
 from app.schemas.knowledge import ActionType, Condition, ImpactFactorTable, KnowledgeBase
+from app.services.ranking import resolve_action_rules
 
 
 class Base(DeclarativeBase):
@@ -66,11 +67,11 @@ class HistoryStore:
         recovered_value_inr: float | None,
         knowledge: KnowledgeBase,
         factors: ImpactFactorTable,
+        hazard_flags: list[str] | None = None,
     ) -> CompleteActionResponse:
         """Persist an eligible action and return its receipt and updated totals."""
-        item_definition = knowledge.items[item]
-        rule_set = knowledge.rule_sets[item_definition.condition_rules[condition]]
-        if action_type not in {rule.action for rule in rule_set}:
+        eligible_rules, _ = resolve_action_rules(item, condition, knowledge, hazard_flags)
+        if action_type not in {rule.action for rule in eligible_rules}:
             raise ValueError("The selected action is not eligible for this item and condition.")
 
         factor = factors.factors[item]

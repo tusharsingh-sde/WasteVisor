@@ -123,3 +123,19 @@ def test_estimates_include_source_note_and_estimate_labels() -> None:
     assert "Prototype assumption" in primary_action.impact.basis
     assert primary_action.estimated_value_inr is not None
     assert primary_action.estimated_value_inr.is_estimate is True
+
+
+def test_multiple_hazards_prioritize_higher_severity_and_combine_warnings() -> None:
+    result = rank_actions(
+        "old_smartphone",
+        Condition.WORKING,
+        KNOWLEDGE,
+        FACTORS,
+        hazard_flags=["damaged_battery", "leaking"],
+    )
+
+    primary = result.recommended_actions[0]
+    assert primary.action_type == ActionType.HAZARDOUS_COLLECTION
+    assert primary.safety_warning is not None
+    assert "leaking" in primary.safety_warning.lower()
+    assert "damaged battery" in primary.safety_warning.lower()

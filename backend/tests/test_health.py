@@ -1,5 +1,6 @@
 """Slice 1 API contract smoke tests."""
 
+from app.core.config import Settings
 from app.main import create_app
 from fastapi.testclient import TestClient
 
@@ -50,3 +51,18 @@ def test_startup_loads_validated_catalog_and_estimate_factors() -> None:
         assert set(client.app.state.knowledge_base.items) == set(
             client.app.state.impact_factors.factors
         )
+
+
+def test_health_respects_settings_override() -> None:
+    settings = Settings(_env_file=None, demo_mode=False, bedrock_model_id="test-model")
+    client = TestClient(create_app(settings))
+
+    response = client.get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "demo_mode": False,
+        "model_available": True,
+        "storage": "sqlite",
+    }

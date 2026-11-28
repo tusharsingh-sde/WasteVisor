@@ -145,6 +145,18 @@ HAZARD_WARNINGS: dict[str, str] = {
 }
 
 
+HAZARD_SEVERITY_ORDER: tuple[str, ...] = (
+    "leaking",
+    "mercury",
+    "swollen_battery",
+    "damaged_battery",
+    "exposed_wires",
+    "broken_glass",
+    "pharmaceutical",
+    "hot_liquid",
+)
+
+
 def _safe_override_action(item_id: str, action: ActionType, knowledge: KnowledgeBase) -> ActionType:
     """Choose a documented safe action when a detected hazard overrides normal ranking."""
     item = knowledge.items[item_id]
@@ -156,31 +168,18 @@ def _safe_override_action(item_id: str, action: ActionType, knowledge: Knowledge
     return action
 
 
-def rank_actions(
+def resolve_action_rules(
     item_id: str,
     condition: Condition,
     knowledge: KnowledgeBase,
-    factors: ImpactFactorTable,
     hazard_flags: list[str] | None = None,
-) -> RecommendationResult:
-    """Rank eligible actions from the local rules; never ask an LLM to choose them."""
-    hazards = set(hazard_flags or [])
-    if item_id not in knowledge.items:
-        return RecommendationResult(
-            item=item_id,
-            condition=condition.value,
-            needs_confirmation=True,
-            safe_guidance=(
-                "Keep the item separate until its materials and hazards are confirmed. "
-                "Do not place batteries, chemicals, medicines, or electronics in mixed waste."
-            ),
-            recommended_actions=[],
-        )
-
+) -> tuple[list[ActionRule], list[str]]:
+    """Return priority-ordered action rules and active hazards for a catalog item."""
     item = knowledge.items[item_id]
     rule_set_name = item.condition_rules[condition]
     rules = list(knowledge.rule_sets[rule_set_name])
-    active_hazards = sorted(hazards.intersection(ACTIVE_HAZARD_ACTIONS))
+    hazards = set(hazard_flags or [])
+    active_hazards = [flag for flag in HAZARD_SEVERITY_ORDER if flag in hazards]
 
     if active_hazards:
         override = _safe_override_action(
@@ -195,6 +194,38 @@ def rank_actions(
                 reason_code="ACTIVE_HAZARD_SAFE_HANDLING",
             )
         ]
+
+    return sorted(rules, key=lambda entry: entry.priority), active_hazards
+
+
+def rank_actions(
+    item_id: str,
+    condition: Condition,
+    knowledge: KnowledgeBase,
+    factors: ImpactFactorTable,
+    hazard_flags: list[str] | None = None,
+) -> RecommendationResult:
+    """Rank eligible actions from the local rules; never ask an LLM to choose them."""
+    if item_id not in knowledge.items:
+        return RecommendationResult(
+            item=item_id,
+            condition=condition.value,
+            needs_confirmation=True,
+            safe_guidance=(
+                "Keep the item separate until its materials and hazards are confirmed. "
+                "Do not place batteries, chemicals, medicines, or electronics in mixed waste."
+            ),
+            recommended_actions=[],
+        )
+
+    rules, active_hazards = resolve_action_rules(
+        item_id,
+        condition,
+        knowledge,
+        hazard_flags,
+    )
+    warnings = [HAZARD_WARNINGS[flag] for flag in active_hazards if flag in HAZARD_WARNINGS]
+    safety_warning = " ".join(warnings) if warnings else None
 
     factor = factors.factors[item_id]
     recommended = [
@@ -214,12 +245,9 @@ def rank_actions(
             impact=estimate_item_impact(factor),
             next_steps=ACTION_COPY[rule.action][0],
             preparation_checklist=ACTION_COPY[rule.action][1],
-            safety_warning=next(
-                (HAZARD_WARNINGS[flag] for flag in active_hazards if flag in HAZARD_WARNINGS),
-                None,
-            ),
+            safety_warning=safety_warning,
         )
-        for rank, rule in enumerate(sorted(rules, key=lambda entry: entry.priority), start=1)
+        for rank, rule in enumerate(rules, start=1)
     ]
     return RecommendationResult(
         item=item_id,
