@@ -66,3 +66,16 @@ def test_health_respects_settings_override() -> None:
         "model_available": True,
         "storage": "sqlite",
     }
+
+
+def test_health_reports_postgresql_when_database_url_is_postgres() -> None:
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://user:pass@localhost:5432/wastevisor",
+    )
+    client = TestClient(create_app(settings))
+
+    response = client.get("/api/health")
+
+    assert response.status_code == 200
+    assert response.json()["storage"] == "postgresql"
