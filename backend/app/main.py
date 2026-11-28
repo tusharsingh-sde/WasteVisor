@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.demo import router as demo_router
+from app.api.guide import router as guide_router
 from app.api.health import router as health_router
 from app.api.identify import router as identify_router
 from app.api.items import router as items_router
@@ -22,7 +24,9 @@ from app.core.config import Settings, get_settings
 from app.data.demo import SAMPLES_DIRECTORY, load_demo_fixtures
 from app.data.loader import load_startup_data
 from app.schemas.errors import ErrorDetail, ErrorEnvelope
+from app.services.guide import GuideCache, build_guide_provider
 from app.services.history import HistoryStore
+from app.services.vision import build_vision_providers
 
 logger = logging.getLogger("wastevisor")
 
@@ -39,7 +43,14 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         if not database_url:
             database_url = f"sqlite:///{Path(settings.db_path).as_posix()}"
         application.state.history_store = HistoryStore(database_url)
-        yield
+        async with httpx.AsyncClient(timeout=settings.vision_timeout_seconds) as vision_http_client:
+            application.state.vision_providers = build_vision_providers(
+                settings,
+                vision_http_client,
+            )
+            application.state.guide_provider = build_guide_provider(settings, vision_http_client)
+            application.state.guide_cache = GuideCache()
+            yield
 
     application = FastAPI(
         title="WasteVisor API",
@@ -54,8 +65,8 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization"],
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "X-Session-Id"],
     )
     application.state.settings = settings
     application.mount(
@@ -106,6 +117,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     application.include_router(demo_router, prefix="/api")
     application.include_router(identify_router, prefix="/api")
     application.include_router(recommend_router, prefix="/api")
+    application.include_router(guide_router, prefix="/api")
     application.include_router(items_router, prefix="/api")
     application.include_router(tracking_router, prefix="/api")
     return application

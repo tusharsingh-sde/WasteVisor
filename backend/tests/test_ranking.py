@@ -123,3 +123,65 @@ def test_estimates_include_source_note_and_estimate_labels() -> None:
     assert "Prototype assumption" in primary_action.impact.basis
     assert primary_action.estimated_value_inr is not None
     assert primary_action.estimated_value_inr.is_estimate is True
+
+
+def test_multiple_hazards_prioritize_higher_severity_and_combine_warnings() -> None:
+    result = rank_actions(
+        "old_smartphone",
+        Condition.WORKING,
+        KNOWLEDGE,
+        FACTORS,
+        hazard_flags=["damaged_battery", "leaking"],
+    )
+
+    primary = result.recommended_actions[0]
+    assert primary.action_type == ActionType.HAZARDOUS_COLLECTION
+    assert primary.safety_warning is not None
+    assert "leaking" in primary.safety_warning.lower()
+    assert "damaged battery" in primary.safety_warning.lower()
+
+
+def test_disposal_scales_down_co2e_and_hides_resale_value() -> None:
+    resale = rank_actions("old_smartphone", Condition.WORKING, KNOWLEDGE, FACTORS)
+    disposal = rank_actions("old_smartphone", Condition.DEAD, KNOWLEDGE, FACTORS)
+
+    resale_action = resale.recommended_actions[0]
+    disposal_action = disposal.recommended_actions[0]
+
+    assert resale_action.impact is not None and disposal_action.impact is not None
+    assert resale_action.impact.co2e_saved_kg == 35.0
+    assert disposal_action.impact.co2e_saved_kg == 3.5
+    assert "Action multiplier" in disposal_action.impact.basis
+    assert resale_action.estimated_value_inr is not None
+    assert disposal_action.estimated_value_inr is None
+
+
+def test_unknown_item_with_known_category_uses_conservative_fallback() -> None:
+    result = rank_actions(
+        "unlisted_gadget",
+        Condition.DAMAGED,
+        KNOWLEDGE,
+        FACTORS,
+        category="e_waste",
+    )
+
+    assert result.needs_confirmation is True
+    assert result.safe_guidance
+    assert result.recommended_actions[0].action_type == ActionType.AUTHORIZED_DISPOSAL
+    assert result.recommended_actions[0].impact is None
+    assert result.recommended_actions[0].estimated_value_inr is None
+
+
+def test_unknown_item_with_active_hazard_triggers_safety_override() -> None:
+    result = rank_actions(
+        "mystery_container",
+        Condition.UNKNOWN,
+        KNOWLEDGE,
+        FACTORS,
+        hazard_flags=["leaking"],
+    )
+
+    assert result.needs_confirmation is True
+    assert result.recommended_actions[0].action_type == ActionType.HAZARDOUS_COLLECTION
+    assert result.recommended_actions[0].safety_warning is not None
+    assert result.recommended_actions[0].impact is None

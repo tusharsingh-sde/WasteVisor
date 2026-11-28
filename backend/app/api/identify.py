@@ -48,12 +48,11 @@ async def identify(
             demo=DemoMetadata(is_demo=True, sample_id=fixture.id),
         )
 
-    identification = identify_image(
+    identification = await identify_image(
         image_bytes,
         content_type,
         request.app.state.knowledge_base,
-        model_id=settings.bedrock_model_id,
-        aws_region=settings.aws_region,
+        providers=request.app.state.vision_providers,
     )
     return IdentifyResponse(
         identification=identification,

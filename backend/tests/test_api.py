@@ -25,7 +25,7 @@ def client(tmp_path) -> Iterator[TestClient]:
 
 
 def test_identify_returns_structured_confirmation_fallback(client, monkeypatch) -> None:
-    def fallback(*_args, **_kwargs):
+    async def fallback(*_args, **_kwargs):
         return Identification(
             item="unknown",
             material=[],
@@ -150,3 +150,155 @@ def test_demo_sample_list_and_cached_identification(client) -> None:
         "is_demo": True,
         "sample_id": "smartphone_working",
     }
+
+
+def test_hazard_override_works_end_to_end_across_recommend_and_complete(client) -> None:
+    rec = client.post(
+        "/api/recommend",
+        json={
+            "item": "old_smartphone",
+            "condition": "working",
+            "hazard_flags": ["swollen_battery"],
+        },
+    )
+    assert rec.status_code == 200
+    assert rec.json()["recommended_actions"][0]["action_type"] == "authorized_disposal"
+    assert rec.json()["recommended_actions"][0]["safety_warning"]
+
+    unsafe_complete = client.post(
+        "/api/actions/complete",
+        json={
+            "item": "old_smartphone",
+            "condition": "working",
+            "action_type": "resale",
+            "hazard_flags": ["swollen_battery"],
+        },
+    )
+    assert unsafe_complete.status_code == 422
+
+    safe_complete = client.post(
+        "/api/actions/complete",
+        json={
+            "item": "old_smartphone",
+            "condition": "working",
+            "action_type": "authorized_disposal",
+            "hazard_flags": ["swollen_battery"],
+        },
+    )
+    assert safe_complete.status_code == 201
+
+
+def test_completed_disposal_persists_action_scaled_co2e(client) -> None:
+    completion = client.post(
+        "/api/actions/complete",
+        json={
+            "item": "old_smartphone",
+            "condition": "dead",
+            "action_type": "authorized_disposal",
+        },
+    )
+    impact = client.get("/api/impact")
+
+    assert completion.status_code == 201
+    assert impact.json()["co2e_saved_kg"]["value"] == 3.5
+
+
+def test_recommend_supports_category_fallback_for_unlisted_item(client) -> None:
+    response = client.post(
+        "/api/recommend",
+        json={
+            "item": "old_headphones",
+            "condition": "dead",
+            "category": "e_waste",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["needs_confirmation"] is True
+    assert body["recommended_actions"][0]["action_type"] == "authorized_disposal"
+    assert body["recommended_actions"][0]["impact"] is None
+
+
+def test_sessions_are_isolated_for_history_impact_and_delete(client) -> None:
+    headers_a = {"X-Session-Id": "session-alpha-01"}
+    headers_b = {"X-Session-Id": "session-beta-02"}
+
+    created = client.post(
+        "/api/actions/complete",
+        headers=headers_a,
+        json={
+            "item": "old_smartphone",
+            "condition": "working",
+            "action_type": "resale",
+            "recovered_value_inr": 4000,
+        },
+    )
+    assert created.status_code == 201
+    entry_id = created.json()["history_entry"]["id"]
+
+    assert client.get("/api/history", headers=headers_a).json()["total"] == 1
+    assert (
+        client.get("/api/impact", headers=headers_a).json()["recovered_value_inr"]["value"]
+        == 4000
+    )
+
+    assert client.get("/api/history", headers=headers_b).json()["total"] == 0
+    assert client.get("/api/impact", headers=headers_b).json()["kg_diverted"]["value"] == 0
+
+    cross_delete = client.delete(f"/api/history/{entry_id}", headers=headers_b)
+    assert cross_delete.status_code == 404
+
+    own_delete = client.delete(f"/api/history/{entry_id}", headers=headers_a)
+    assert own_delete.status_code == 204
+    assert client.get("/api/history", headers=headers_a).json()["total"] == 0
+    assert client.get("/api/impact", headers=headers_a).json()["kg_diverted"]["value"] == 0
+
+
+def test_invalid_session_id_header_returns_400(client) -> None:
+    response = client.get("/api/history", headers={"X-Session-Id": "bad session!@#"})
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "bad_request"
+
+
+def test_legacy_sqlite_table_upgrades_with_session_id_column(tmp_path) -> None:
+    import sqlite3
+
+    from app.services.history import HistoryStore, normalize_database_url
+
+    db_file = tmp_path / "legacy.db"
+    conn = sqlite3.connect(db_file)
+    conn.execute(
+        """
+        CREATE TABLE completed_actions (
+            id VARCHAR(36) PRIMARY KEY,
+            item VARCHAR(100) NOT NULL,
+            condition VARCHAR(20) NOT NULL,
+            action_type VARCHAR(50) NOT NULL,
+            completed_at DATETIME NOT NULL,
+            kg_diverted FLOAT NOT NULL,
+            co2e_saved_kg FLOAT NOT NULL,
+            recovered_value_inr FLOAT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        INSERT INTO completed_actions
+        VALUES ('legacy-1', 'old_smartphone', 'working', 'resale',
+                '2026-10-29 05:57:16', 0.18, 35.0, 2500.0)
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    store = HistoryStore(f"sqlite:///{db_file.as_posix()}")
+    history = store.list_history(limit=10, offset=0)
+
+    assert history.total == 1
+    assert history.items[0].id == "legacy-1"
+    assert (
+        normalize_database_url("postgres://u:p@host/db")
+        == "postgresql+psycopg://u:p@host/db"
+    )

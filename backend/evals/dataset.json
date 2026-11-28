@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "description": "WasteVisor starter benchmark manifest. Expand with real-world messy household photos (dim lighting, active hazards, unlisted items) for live model benchmarking.",
+  "cases": [
+    {
+      "id": "smartphone_working",
+      "image_path": "samples/smartphone_working.jpg",
+      "expected_item": "old_smartphone",
+      "expected_category": "e_waste",
+      "expected_condition": "working",
+      "expected_hazards": ["contains_battery"],
+      "expected_top_action": "resale",
+      "fixture_id": "smartphone_working",
+      "notes": "Clean working smartphone; resale should rank #1."
+    },
+    {
+      "id": "food_scraps",
+      "image_path": "samples/food_scraps.jpg",
+      "expected_item": "food_scraps",
+      "expected_category": "organic",
+      "expected_condition": "damaged",
+      "expected_hazards": [],
+      "expected_top_action": "compost",
+      "fixture_id": "food_scraps",
+      "notes": "Vegetable and fruit peels; compost should rank #1."
+    },
+    {
+      "id": "used_battery",
+      "image_path": "samples/used_battery.jpg",
+      "expected_item": "household_battery",
+      "expected_category": "hazardous",
+      "expected_condition": "dead",
+      "expected_hazards": ["contains_battery"],
+      "expected_top_action": "hazardous_collection",
+      "fixture_id": "used_battery",
+      "notes": "Single used AA cell; hazardous_collection should rank #1."
+    }
+  ]
+}

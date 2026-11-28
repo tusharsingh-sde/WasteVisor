@@ -23,4 +23,6 @@ def recommend(body: RecommendRequest, request: Request) -> RecommendationResult:
         body.condition,
         request.app.state.knowledge_base,
         request.app.state.impact_factors,
+        hazard_flags=body.hazard_flags,
+        category=body.category,
     )

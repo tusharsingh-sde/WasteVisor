@@ -18,6 +18,7 @@ htmlcov/
 *.db
 *.sqlite
 *.sqlite3
+*.db-journal
 .env
 .env.*
 !.env.example
@@ -30,4 +31,3 @@ plan.md
 PLAN.md
 agents.md
 AGENTS.md
-
