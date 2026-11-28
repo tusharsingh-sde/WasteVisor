@@ -11,9 +11,9 @@ class Settings(BaseSettings):
     """Runtime configuration loaded from environment variables only."""
 
     model_config = SettingsConfigDict(
-        env_file=None,
+        env_file=".env",
+        env_file_encoding="utf-8",
         extra="ignore",
-        case_sensitive=False,
     )
 
     app_name: str = "WasteVisor"
