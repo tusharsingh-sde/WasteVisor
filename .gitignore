@@ -1,34 +1,48 @@
-# .gitignore
-node_modules/
-.venv/
-venv/
-env/
-ENV/
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+!backend/.env.example
+!frontend/.env.example
+
+# Databases (SQLite local artifacts)
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
+.venv/
+venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
-.coverage.*
 htmlcov/
-.tox/
-.nox/
-*.db
-*.sqlite
-*.sqlite3
-*.db-journal
-.env
-.env.*
-!.env.example
-*.log
-# Agent context & planning
-docs/
-project_context/
-project_context
-plan.md
-PLAN.md
-agents.md
-AGENTS.md
+*.egg-info/
+dist/
+build/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+
+# AI / Agent / IDE Artifacts
+.neon/
+.agents/
 frontend-design/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
