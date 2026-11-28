@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Moon, ScanLine, Sun, WifiOff } from "lucide-react";
+import { authClient } from "@/lib/auth/client";
+import { UserMenu } from "@/components/UserMenu";
 
 const THEME_KEY = "wastevisor_theme";
 
@@ -10,6 +13,10 @@ export function Header() {
   const [isDark, setIsDark] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [isOffline, setIsOffline] = useState(false);
+  const pathname = usePathname();
+  const { data: session } = authClient.useSession();
+
+  const isAuthPage = pathname.startsWith("/auth");
 
   useEffect(() => {
     setMounted(true);
@@ -60,6 +67,19 @@ export function Header() {
         </Link>
 
         <div className="flex items-center gap-2">
+          {mounted && session?.user ? (
+            <UserMenu user={session.user} />
+          ) : (
+            !isAuthPage && (
+              <Link
+                href="/auth/sign-in"
+                className="wv-pressable font-mono-tabular inline-flex h-9 items-center rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 text-[12px] font-medium text-[var(--ink)] hover:border-[var(--accent)]"
+              >
+                Sign in to sync
+              </Link>
+            )
+          )}
+
           {isOffline && (
             <span
               role="status"

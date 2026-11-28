@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import Script from "next/script";
+import { AuthProvider } from "@/components/AuthProvider";
 import { BottomDock } from "@/components/BottomDock";
 import { Header } from "@/components/Header";
 import { PwaRegister } from "@/components/PwaRegister";
@@ -76,15 +78,21 @@ export default function RootLayout({
             className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}
         >
             <head>
-                <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+                <Script
+                    id="theme-init"
+                    strategy="beforeInteractive"
+                    dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+                />
             </head>
             <body className="min-h-dvh bg-[var(--canvas)] text-[var(--ink)]">
-                <PwaRegister />
-                <div className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col md:border-x md:border-[var(--border)]">
-                    <Header />
-                    <main className="wv-main-pad flex-1 px-4 pt-4">{children}</main>
-                    <BottomDock />
-                </div>
+                <AuthProvider>
+                    <PwaRegister />
+                    <div className="mx-auto flex min-h-dvh w-full max-w-[440px] flex-col md:border-x md:border-[var(--border)]">
+                        <Header />
+                        <main className="wv-main-pad flex-1 px-4 pt-4">{children}</main>
+                        <BottomDock />
+                    </div>
+                </AuthProvider>
             </body>
         </html>
     );

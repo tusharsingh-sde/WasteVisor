@@ -1,5 +1,7 @@
+import { authClient } from "@/lib/auth/client";
 import { getSessionId } from "@/lib/session";
 import type {
+  ClaimSessionResponse,
   CompleteActionRequest,
   CompleteActionResponse,
   DemoSample,
@@ -133,6 +135,19 @@ async function requestJson<T>(path: string, options: FetchOptions = {}): Promise
 
   const finalHeaders: Record<string, string> = { ...headers };
   if (includeSession) {
+    if (typeof window !== "undefined") {
+      try {
+        const tokenRes = await authClient.token().catch(() => null);
+        if (tokenRes && typeof tokenRes === "object" && "data" in tokenRes) {
+          const payload = tokenRes as { data?: { token?: string } };
+          if (payload.data?.token) {
+            finalHeaders["Authorization"] = `Bearer ${payload.data.token}`;
+          }
+        }
+      } catch {
+        // Guest mode fallback
+      }
+    }
     finalHeaders["X-Session-Id"] = getSessionId();
   }
 
@@ -322,4 +337,22 @@ export async function fetchActionGuide(
     timeoutMs: 12_000,
     signal,
   });
+}
+
+export async function claimGuestSession(
+  sessionId?: string,
+  signal?: AbortSignal,
+): Promise<ClaimSessionResponse | null> {
+  const sid = sessionId || getSessionId();
+  try {
+    return await requestJson<ClaimSessionResponse>("/api/auth/claim-session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sid }),
+      includeSession: true,
+      signal,
+    });
+  } catch {
+    return null;
+  }
 }
