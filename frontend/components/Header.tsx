@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Moon, ScanLine, Sun, WifiOff } from "lucide-react";
+import { Moon, Sun, WifiOff } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
+import { BrandLogo } from "@/components/BrandLogo";
 import { UserMenu } from "@/components/UserMenu";
 
 const THEME_KEY = "wastevisor_theme";
@@ -53,9 +54,7 @@ export function Header() {
           className="flex min-h-[44px] items-center gap-2.5 text-[var(--ink)]"
           aria-label="WasteVisor Home"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--accent)]">
-            <ScanLine className="h-4 w-4" strokeWidth={1.6} aria-hidden="true" />
-          </span>
+          <BrandLogo />
           <span className="flex flex-col">
             <span className="text-[15px] font-bold tracking-[-0.02em] leading-none">
               WasteVisor

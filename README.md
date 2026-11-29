@@ -1,8 +1,12 @@
-# 🗑️ WasteVisor
+<div align="center">
+  <img src="frontend/public/brand/logo.png" alt="WasteVisor Brand Logo" width="128" height="128" />
 
-**"Know Before You Throw."**
+  # WasteVisor
 
-WasteVisor is a household waste management advisor API that identifies waste items from photos and recommends the best next action — reuse, recycle, donate, compost, or safely dispose. It follows a guided journey: **SEE → IDENTIFY → UNDERSTAND → CHOOSE ACTION → MANAGE → TRACK**.
+  **"Know Before You Throw."**
+</div>
+
+WasteVisor is a household waste management advisor that identifies waste items from photos and recommends the best next action — reuse, recycle, donate, compost, or safely dispose. It follows a guided journey: **SEE → IDENTIFY → UNDERSTAND → CHOOSE ACTION → MANAGE → TRACK**.
 
 > Built with **Python 3.11+**, **FastAPI**, and **Amazon Bedrock** for vision — with deterministic, rules-based action ranking.
 

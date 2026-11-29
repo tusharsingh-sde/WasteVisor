@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
+import { BrandLogo } from "@/components/BrandLogo";
 
 interface PageProps {
   params: Promise<{ path: string }>;
@@ -126,13 +127,16 @@ export default function AuthPage({ params }: PageProps) {
     <div className="flex min-h-[calc(100vh-140px)] w-full items-center justify-center py-6">
       <div className="w-full max-w-[400px] rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-xs">
         {/* Card Header */}
-        <div className="space-y-1.5 text-center">
-          <h1 className="text-[24px] font-bold tracking-[-0.02em] text-[var(--ink)]">
-            {isSignUp ? "Create an Account" : "Welcome Back"}
-          </h1>
-          <p className="text-[13px] text-[var(--muted)]">
-            Sync your impact and completed actions across devices.
-          </p>
+        <div className="flex flex-col items-center space-y-3 text-center">
+          <BrandLogo className="h-10 w-10 shadow-xs" />
+          <div className="space-y-1">
+            <h1 className="text-[22px] font-bold tracking-[-0.02em] text-[var(--ink)]">
+              {isSignUp ? "Create an Account" : "Welcome Back"}
+            </h1>
+            <p className="text-[13px] text-[var(--muted)]">
+              Sync your impact and completed actions across devices.
+            </p>
+          </div>
         </div>
 
         {/* OAuth Buttons */}
