@@ -1,185 +1,161 @@
 <div align="center">
-  <img src="frontend/public/brand/logo.png" alt="WasteVisor Brand Logo" width="128" height="128" />
+  <img src="frontend/public/icons/icon-192.png" alt="WasteVisor Logo" width="84" height="84" />
+  <h1>WasteVisor</h1>
+  <p><strong>Know Before You Throw.</strong><br />Guest-first AI household waste advisor for deterministic reuse, repair, resale, compost, and safe disposal guidance.</p>
 
-  # WasteVisor
+  <p>
+    <a href="https://wastevisor.vercel.app"><strong>Live App</strong></a> ·
+    <a href="https://wastevisor-backend.agreeableforest-ad4ce4f2.centralindia.azurecontainerapps.io/api/health"><strong>API Health</strong></a> ·
+    <a href="https://github.com/tusharsingh-sde/WasteVisor/releases/tag/v1.0.0"><strong>v1.0.0 Release</strong></a>
+  </p>
 
-  **"Know Before You Throw."**
+  <p>
+    <img src="https://github.com/tusharsingh-sde/WasteVisor/actions/workflows/backend-ci.yml/badge.svg" alt="Backend CI" />
+    <img src="https://img.shields.io/badge/tests-109%20passed-22c55e" alt="Tests" />
+    <img src="https://img.shields.io/badge/frontend-Next.js%20%7C%20Tailwind%20v4-09090b" alt="Frontend" />
+    <img src="https://img.shields.io/badge/backend-FastAPI%20%7C%20Python%203.12-09090b" alt="Backend" />
+    <img src="https://img.shields.io/badge/deploy-Vercel%20%2B%20Azure%20ACA-09090b" alt="Deployment" />
+  </p>
 </div>
 
-WasteVisor is a household waste management advisor that identifies waste items from photos and recommends the best next action — reuse, recycle, donate, compost, or safely dispose. It follows a guided journey: **SEE → IDENTIFY → UNDERSTAND → CHOOSE ACTION → MANAGE → TRACK**.
+---
 
-> Built with **Python 3.11+**, **FastAPI**, and **Amazon Bedrock** for vision — with deterministic, rules-based action ranking.
+## Overview
+
+Most recycling apps force sign-up upfront or delegate critical disposal rules entirely to an LLM. **WasteVisor** flips both defaults:
+
+- **Zero-friction entry:** Scan an item from your camera/gallery, select manually, or run built-in demo samples immediately as a guest.
+- **Deterministic decisions, AI-assisted UX:** Vision identifies the item and its condition; a structured YAML rule and impact engine ranks actions; an LLM generates tailored step-by-step execution kits.
+- **Multi-device sync on demand:** Optional sign-in via Email, Google, or GitHub merges prior guest activity into your account without data loss.
 
 ---
 
-## ✨ Features
+## System Architecture
 
-- 📷 **Image Identification** — Upload a photo and get a structured identification of the waste item via Amazon Bedrock (Nova) vision model.
-- 📋 **Deterministic Action Ranking** — Rules-based ranking (no LLM choosing actions) with 10 action types across 14 item categories and 4 condition levels.
-- ⚠️ **Hazard Safety Overrides** — Swollen batteries, mercury, leaking chemicals — hazard flags override normal ranking and surface safe handling instructions first.
-- 📊 **Impact Tracking** — Track completed actions and view aggregated environmental impact: waste diverted (kg), CO₂e saved, and estimated value recovered (₹).
-- 🎯 **Demo Mode** — Three built-in sample scenarios (smartphone, food scraps, used battery) with cached responses for deterministic demos.
-- 🔒 **Safety-First Design** — Unknown or low-confidence items require user confirmation. No fabricated listings, phone numbers, regulations, or prices.
+```mermaid
+flowchart LR
+    U[User / Installable PWA] --> FE[Next.js App Router<br/>Vercel]
+    FE -->|Auth Proxy /api/auth/*| NA[Neon Better Auth<br/>Email · Google · GitHub]
+    FE -->|REST + Bearer JWT / Session ID| BE[FastAPI Backend<br/>Azure Container Apps · centralindia]
 
----
-
-## 🏗️ Architecture
-
-```
-backend/app/
-├── main.py              # FastAPI app factory, CORS, lifespan, error handlers
-├── core/config.py       # Pydantic Settings (env-only)
-├── api/                 # Route handlers
-│   ├── health.py        #   GET  /api/health
-│   ├── identify.py      #   POST /api/identify
-│   ├── recommend.py     #   POST /api/recommend
-│   ├── items.py         #   GET  /api/items
-│   ├── tracking.py      #   POST /api/actions/complete
-│   │                    #   GET  /api/history
-│   │                    #   GET  /api/impact
-│   └── demo.py          #   GET  /api/demo/samples
-├── schemas/             # Pydantic v2 request/response models
-├── services/
-│   ├── vision.py        #   Bedrock Converse (image → identification)
-│   ├── ranking.py       #   Deterministic rules-based action ranking
-│   ├── impact.py        #   Impact & value estimation from factor table
-│   └── history.py       #   SQLite persistence (SQLAlchemy)
-└── data/
-    ├── loader.py         #   YAML loader + startup validation
-    ├── knowledge_base.yaml  # 14 items, conditions, rule sets
-    └── impact_factors.yaml  # Per-item impact/value factors
+    BE -->|JWKS EdDSA Verification| NA
+    BE -->|Image Identification| GM[Gemini Vision API]
+    BE -->|Action Guide Generation| GQ[Groq API]
+    BE -->|Deterministic Ranking & Impact| KB[(YAML Knowledge Base<br/>& Impact Factors)]
+    BE -->|History & Claimed Sessions| PG[(Neon PostgreSQL)]
 ```
 
 ---
 
-## 🚀 Quick Start
+## Key Engineering Decisions
+
+- **Bounded AI over raw LLM prompting:** Item ranking and environmental impact scoring run deterministically against versioned YAML datasets (`knowledge_base.yaml`, `impact_factors.yaml`), backed by a dedicated evaluation suite (`backend/evals/`) to measure accuracy regressions independently of UI changes.
+- **Guest-first identity with atomic session claiming:** Every browser starts with an anonymous session ID so scanning and `/impact` tracking work immediately. Signing in triggers `POST /api/auth/claim-session`, atomically migrating historical guest records to the authenticated user.
+- **Stateless EdDSA/JWKS verification:** The FastAPI backend validates Neon Better Auth JWTs directly against the remote JWKS endpoint using `PyJWT[crypto]`, avoiding shared session tables or tight backend-to-frontend auth coupling.
+- **Scale-to-zero cloud footprint:** The backend ships as a slim non-root Docker image (`python:3.12-slim`) via GHCR to Azure Container Apps (`min-replicas: 0`, `max-replicas: 2`) paired with pooled Neon Postgres for near-zero idle cost.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **Frontend & PWA** | Next.js (App Router), TypeScript, Tailwind CSS v4, Service Worker (`sw.js`) |
+| **Backend API** | FastAPI, Python 3.12, Pydantic, Uvicorn |
+| **AI & Evals** | Gemini API (vision identification), Groq API (action guides), custom `evals/` harness |
+| **Database & Auth** | Neon PostgreSQL, Neon Better Auth (Email, Google, GitHub OAuth), EdDSA/JWKS JWT |
+| **Infrastructure & CI** | Docker, GitHub Container Registry (GHCR), Azure Container Apps (`centralindia`), Vercel, GitHub Actions |
+
+---
+
+## Repository Structure
+
+```text
+WasteVisor/
+├── .github/workflows/
+│   └── backend-ci.yml         # Automated lint, typecheck, and test pipeline
+├── backend/
+│   ├── app/
+│   │   ├── api/               # Route handlers (identify, recommend, guide, tracking, auth, demo, health)
+│   │   ├── core/              # Settings & JWKS JWT verification
+│   │   ├── data/              # Deterministic knowledge_base.yaml & impact_factors.yaml
+│   │   ├── schemas/           # Strict Pydantic request/response models
+│   │   └── services/          # Vision, ranking, guide generation, and storage services
+│   ├── evals/                 # Evaluation dataset, metrics, and CLI runner
+│   ├── samples/               # Built-in demo item images and fixtures
+│   ├── tests/                 # 109 pytest unit & integration tests
+│   ├── Dockerfile             # Non-root python:3.12-slim production image
+│   └── pyproject.toml         # pytest, ruff, and mypy configuration
+└── frontend/
+    ├── app/                   # Next.js routes (/, /impact, /auth/[path], /api/auth/[...path])
+    ├── components/            # ScanFlow, ConfirmStep, PlanStep, ImpactView, AuthProvider, PWA hooks
+    ├── lib/                   # Typed API client, auth client/server helpers, session & image utils
+    └── public/                # PWA icons, manifest.webmanifest, and service worker
+```
+
+---
+
+## Local Development
 
 ### Prerequisites
+- Python 3.12+
+- Node.js 20+
+- Neon PostgreSQL + Neon Auth project, Gemini API key, and Groq API key
 
-- Python 3.11+
-- (Optional) AWS credentials for Bedrock vision — without them, the app runs in safe-fallback / demo mode.
-
-### Setup
+### 1. Backend
 
 ```bash
 cd backend
-
-# Create and activate virtual environment
 python -m venv .venv
 
-# Windows
-.venv\Scripts\Activate.ps1
-
+# Windows (PowerShell)
+.\.venv\Scripts\Activate.ps1
 # macOS / Linux
 source .venv/bin/activate
 
-# Install dependencies
-python -m pip install -r requirements.txt
-```
-
-### Configure
-
-Copy the example env file and adjust as needed:
-
-```bash
+pip install -r requirements.txt
 cp .env.example .env
+# Fill in DATABASE_URL, GEMINI_API_KEY, GROQ_API_KEY, and NEON_AUTH_BASE_URL
+
+uvicorn app.main:app --reload --port 8000
 ```
 
-| Variable | Default | Description |
-|---|---|---|
-| `DEMO_MODE` | `true` | Use cached demo responses |
-| `AWS_REGION` | `us-east-1` | Bedrock region |
-| `BEDROCK_MODEL_ID` | _(empty)_ | Vision model ID; empty = safe fallback |
-| `DB_PATH` | `./wastevisor.db` | SQLite database path |
-| `CORS_ORIGINS` | `localhost:3000` | Allowed CORS origins |
-| `MAX_UPLOAD_SIZE_BYTES` | `5242880` | Max upload size (5 MB) |
+Verify the server is healthy at `http://localhost:8000/api/health`.
 
-### Run
+### 2. Frontend
 
 ```bash
-uvicorn app.main:app --reload
+cd frontend
+npm install
+cp .env.example .env.local
+# Fill in NEXT_PUBLIC_API_URL=http://localhost:8000, NEON_AUTH_BASE_URL, and NEON_AUTH_COOKIE_SECRET
+
+npm run dev
 ```
 
-API docs available at **http://localhost:8000/docs** (Swagger UI) and **http://localhost:8000/redoc**.
+Open `http://localhost:3000`.
 
 ---
 
-## 📡 API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/api/health` | Service health, config, and storage info |
-| `POST` | `/api/identify` | Upload an image (JPEG/PNG/WebP, ≤5 MB) → item identification |
-| `POST` | `/api/recommend` | Get ranked action recommendations for a confirmed item + condition |
-| `GET` | `/api/items` | List all 14 supported catalog items with conditions and hazard info |
-| `POST` | `/api/actions/complete` | Record a completed action and get updated impact totals |
-| `GET` | `/api/history` | Paginated history of completed actions (`limit`, `offset`) |
-| `GET` | `/api/impact` | Aggregated impact totals (waste diverted, CO₂e saved, value recovered) |
-| `GET` | `/api/demo/samples` | List 3 demo sample scenarios with image URLs |
-
-All errors follow a single envelope: `{"error": {"code": "...", "message": "..."}}`.
-
-For full request/response schemas, see the interactive docs at `/docs` or the [API documentation](docs/api.md).
-
----
-
-## 🧪 Testing & Quality
+## Testing & Verification
 
 ```bash
+# Backend test suite (109 tests)
 cd backend
-
-# Run tests
 pytest
 
-# Lint
-ruff check .
+# Run knowledge/ranking evaluation harness
+python -m evals.run_eval
 
-# Type check
-mypy app
+# Frontend production build check
+cd ../frontend
+npm run build
 ```
 
-### Test Coverage
-
-| Test File | Scope | Tests |
-|---|---|---|
-| `test_health.py` | Health endpoint, OpenAPI branding, error envelope, startup validation | 4 |
-| `test_ranking.py` | All item×condition pairs, hazard overrides, unknown fallback, estimate labels | 56+ |
-| `test_vision.py` | Bedrock mocking, retries, fallbacks, low-confidence, live marker | 6 |
-| `test_api.py` | Full integration: identify, recommend, complete, history, impact, items, demo | 7 |
-
 ---
 
-## 📦 Supported Items
+## Production Deployment
 
-WasteVisor's knowledge base covers **14 household items** across these categories:
-
-| Category | Items |
-|---|---|
-| **Electronics** | Old Smartphone, Computer Accessories, Small Appliance |
-| **Hazardous** | Household Battery, Household Bulb, Cooking Oil, Medicine Strips |
-| **Recyclables** | PET Bottle, Glass Bottle, Cardboard Box, Paper |
-| **Reusables** | Clothing, Furniture |
-| **Organic** | Food Scraps |
-
-Each item is evaluated across **4 conditions**: `working`, `damaged`, `dead`, `unknown`.
-
-### Action Types
-
-`reuse` · `resale` · `repair` · `donate_refurbish` · `compost` · `recycling` · `authorized_disposal` · `hazardous_collection` · `used_cooking_oil_collection` · `medicine_takeback`
-
----
-
-## 🔐 Design Principles
-
-- **Deterministic ranking** — Action ranking is rules-based and independent of LLM prose generation.
-- **Hazard safety first** — Hazard flags override the normal action hierarchy with safe handling guidance.
-- **No fabricated data** — The system never invents local listings, phone numbers, regulations, or ₹ values. All estimates are labeled with their basis and source.
-- **Unknown item safety** — Low-confidence or unrecognized items require user confirmation before any action is recommended.
-- **Provider isolation** — Vision provider details (Bedrock, model IDs, errors) are never exposed in API responses.
-
----
-
-## 📄 License
-
-This project is for educational and demonstration purposes.
-
+- **Frontend:** Deployed on **Vercel** from `main` (root directory: `frontend`).
+- **Backend:** Built with `docker build --provenance=false --sbom=false`, published to `ghcr.io/tusharsingh-sde/wastevisor-backend:v1`, and deployed to **Azure Container Apps** (`centralindia`).
+- **Environment Sync:** Production CORS origins (`CORS_ORIGINS`), Neon Better Auth trusted domains, and OAuth callback/homepage URLs are pinned to `https://wastevisor.vercel.app`.
