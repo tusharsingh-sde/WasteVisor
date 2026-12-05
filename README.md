@@ -30,6 +30,39 @@ Most recycling apps force sign-up upfront or delegate critical disposal rules en
 
 ---
 
+## Application Walkthrough
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" valign="top" width="50%">
+        <img src="docs/screenshots/wastevisor-1.webp" alt="Guest-First Scan and Sample Entry" width="260" />
+        <p><strong>1. Guest-First Scan &amp; Sample Entry</strong></p>
+        <p>Instant item scanning via camera, gallery, or manual entry with zero sign-up friction. Built-in demo samples let users test the full workflow immediately before creating an account.</p>
+      </td>
+      <td align="center" valign="top" width="50%">
+        <img src="docs/screenshots/wastevisor-2.webp" alt="Vision Detection and Safety Verification" width="260" />
+        <p><strong>2. Vision Detection &amp; Safety Verification</strong></p>
+        <p>Displays AI item identification with match confidence, detected material, and editable condition controls. Detected risks (such as spoiled food) are automatically surfaced and locked under visible hazards for safety.</p>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" valign="top" width="50%">
+        <img src="docs/screenshots/wastevisor-3.webp" alt="Ranked Action Plan and Execution Guide" width="260" />
+        <p><strong>3. Ranked Action Plan &amp; Execution Guide</strong></p>
+        <p>Presents the top deterministic recommendation with safety notices, estimated waste diversion and CO₂e savings, an interactive preparation checklist, and a tailored step-by-step guide.</p>
+      </td>
+      <td align="center" valign="top" width="50%">
+        <img src="docs/screenshots/wastevisor-4.webp" alt="Impact Dashboard and Account Sync" width="260" />
+        <p><strong>4. Impact Dashboard &amp; Account Sync</strong></p>
+        <p>Tracks cumulative CO₂e saved, waste diverted, value recovered, and completed action history locally for guests, with one-tap sign-in to merge and sync logs across devices.</p>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
+
 ## System Architecture
 
 ```mermaid
